@@ -1,0 +1,885 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background-color: #000;
+  color: #fff;
+  font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  cursor: url("../assets/pointer.cur"), auto;
+}
+
+#splash-screen,
+a,
+button,
+.scrubber,
+.ctrl-btn,
+.vol-edge-btn,
+.sp-icon-btn {
+  cursor: url("../assets/pointer.cur"), pointer;
+}
+
+/* ====== MÀN HÌNH SPLASH ASCII HỐ ĐEN ====== */
+#splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.7s cubic-bezier(0.32, 0.72, 0, 1), visibility 0.7s ease;
+  will-change: opacity;
+}
+
+#splash-screen.fade-out {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#blackhole-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#enter-hint {
+  position: absolute;
+  bottom: 32px;
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  font-size: 15px;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.42);
+  animation: pulseHint 2.2s infinite ease-in-out;
+  pointer-events: none;
+  transition: opacity 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+#splash-screen.collapsing #enter-hint {
+  opacity: 0;
+}
+
+@keyframes pulseHint {
+  0%, 100% { opacity: 0.22; }
+  50% { opacity: 0.78; }
+}
+
+/* ====== MÀN HÌNH PROFILE ====== */
+#profile-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  scrollbar-width: none;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity 0.9s cubic-bezier(0.32, 0.72, 0, 1),
+    transform 0.9s cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: opacity, transform;
+}
+
+#profile-screen::-webkit-scrollbar {
+  display: none;
+}
+
+#profile-screen.hidden {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0) scale(0.96);
+  pointer-events: none;
+}
+
+#bg-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ====== BỐ CỤC CHÍNH (PROFILE THUẦN TÚY) ====== */
+.profile-layout {
+  position: relative;
+  z-index: 5;
+  height: calc(100% - 92px);
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(20px, 3vh, 48px) clamp(24px, 4.5vw, 64px);
+  display: flex;
+  align-items: center;
+}
+
+.left-col {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 620px;
+  transition:
+    opacity 0.9s cubic-bezier(0.32, 0.72, 0, 1),
+    transform 0.9s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+#profile-screen.hidden .left-col {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+}
+
+.profile-name {
+  position: relative;
+  display: inline-block;
+  font-size: clamp(44px, 4.8vw, 76px);
+  font-weight: 700;
+  line-height: 1.04;
+  padding: 2px 1px;
+  margin: -2px -1px clamp(14px, 1.8vw, 22px) -1px;
+  text-shadow: 0 0 28px rgba(255, 255, 255, 0.5);
+  letter-spacing: -0.025em;
+}
+
+/* ====== PIXEL TYPE EFFECT ====== */
+.pt-char {
+  display: inline-block;
+  line-height: 1.02;
+  color: #fff;
+  -webkit-text-stroke: 2px rgba(255, 255, 255, 0);
+  paint-order: stroke fill;
+  transition:
+    color 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+    -webkit-text-stroke-color 0.2s cubic-bezier(0.32, 0.72, 0, 1),
+    text-shadow 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.pt-char.pt-space {
+  width: 0.28em;
+}
+
+.pt-char.pt-active {
+  color: #08080a;
+  -webkit-text-stroke-color: rgba(255, 255, 255, 0.96);
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+}
+
+.pt-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transform-origin: center center;
+  will-change: transform, width, height, opacity;
+}
+
+.pt-label {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.84);
+  text-shadow: none;
+}
+
+.pt-handle {
+  position: absolute;
+  width: 4.5px;
+  height: 4.5px;
+  background: #fff;
+}
+.pt-tl { top: -2.5px; left: -2.5px; }
+.pt-tr { top: -2.5px; right: -2.5px; }
+.pt-bl { bottom: -2.5px; left: -2.5px; }
+.pt-br { bottom: -2.5px; right: -2.5px; }
+
+.pt-px {
+  position: absolute;
+  width: 2.5px;
+  height: 2.5px;
+  background: rgba(255, 255, 255, 0.9);
+  animation: ptBlink 0.7s infinite alternate;
+}
+.pt-px-1 { top: -9px; left: 2px; }
+.pt-px-2 { top: 4px; left: -7px; opacity: 0.65; animation-delay: 0.2s; }
+.pt-px-3 { bottom: -7px; right: 4px; width: 5px; height: 3px; animation-delay: 0.35s; }
+
+@keyframes ptBlink {
+  0% { opacity: 0.35; transform: translate3d(0, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, -1px, 0); }
+}
+
+.profile-bio {
+  font-size: clamp(17px, 1.5vw, 24px);
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.68);
+  margin-bottom: clamp(22px, 2.5vw, 32px);
+}
+
+/* ====== SOCIAL LOGOS ====== */
+.social-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(10px, 0.9vw, 14px);
+}
+
+.social-item {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+  transition: color 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.social-item svg {
+  pointer-events: none;
+  filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0));
+  transition: filter 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.social-item:hover {
+  color: #fff;
+}
+
+.social-item:hover svg {
+  filter:
+    drop-shadow(0 0 8px rgba(255, 255, 255, 0.9))
+    drop-shadow(0 0 22px rgba(255, 255, 255, 0.5));
+}
+
+/* ====== THANH NHẠC 4 CỘT GỌN MỎNG (MẶC ĐỊNH BẬT LỜI) ====== */
+.spotify-bar {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(12px, 1.8vh, 20px);
+  z-index: 20;
+  width: calc(100% - clamp(24px, 3vw, 52px));
+  min-height: 68px;
+  padding: 9px clamp(14px, 1.8vw, 24px);
+  border-radius: 20px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: grid;
+  grid-template-areas: "left center lyrics right";
+  grid-template-columns: minmax(150px, 0.95fr) minmax(200px, 1.1fr) minmax(150px, 1.05fr) auto;
+  align-items: center;
+  gap: clamp(12px, 1.6vw, 24px);
+  transform: translate3d(-50%, 0, 0) scale(1);
+  will-change: transform, opacity;
+  transition:
+    opacity 0.9s cubic-bezier(0.32, 0.72, 0, 1),
+    transform 0.9s cubic-bezier(0.32, 0.72, 0, 1),
+    border-color 0.3s ease;
+}
+
+/* Khi tắt lời -> chuyển sang 3 cột đối xứng để thanh play căn đúng chính giữa */
+.spotify-bar.lyrics-off {
+  grid-template-areas: "left center right";
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 1.35fr) minmax(0, 1fr);
+}
+
+.spotify-bar.lyrics-off .sp-lyrics-wrap {
+  display: none;
+}
+
+.spotify-bar.lyrics-off .sp-center {
+  max-width: 560px;
+}
+
+.spotify-bar:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+#profile-screen.hidden .spotify-bar {
+  opacity: 0;
+  transform: translate3d(-50%, 24px, 0) scale(0.95);
+}
+
+/* 1. Trái: Cover + Tên bài + Sóng âm ôm sát tên bài */
+.sp-left {
+  grid-area: left;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.music-cover {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.94);
+  display: grid;
+  place-items: center;
+}
+
+.music-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.song-title {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: clamp(13.5px, 0.96vw, 15.5px);
+  font-weight: 600;
+  line-height: 1.25;
+  color: #fff;
+  margin-bottom: 1px;
+}
+
+.song-title.is-scrolling {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 6%,
+    #000 92%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 6%,
+    #000 92%,
+    transparent 100%
+  );
+}
+
+.song-title-track {
+  display: inline-flex;
+  width: max-content;
+  will-change: transform;
+}
+
+.song-title-item {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.song-title.is-scrolling .song-title-track {
+  animation: titleBillboard var(--marquee-dur, 10s) linear infinite;
+}
+
+@keyframes titleBillboard {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+.song-status {
+  font-size: 12px;
+  line-height: 1.25;
+  color: rgba(255, 255, 255, 0.56);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Sóng âm 4 vạch bám nhịp nhạc thật + random (GPU scaleY) */
+.music-waveform {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-left: 3px;
+}
+
+.music-waveform span {
+  display: block;
+  width: 2px;
+  height: 15px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  transform-origin: center center;
+  transform: scaleY(0.22);
+  opacity: 0.42;
+  will-change: transform, opacity;
+}
+
+/* 2. Giữa-trái (hoặc chính giữa khi tắt lời): Nút Play/Pause + Thanh tua */
+.sp-center {
+  grid-area: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  max-width: 480px;
+  justify-self: center;
+  min-width: 0;
+  will-change: transform;
+}
+
+.music-controls {
+  grid-area: controls;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.ctrl-btn {
+  border-radius: 50%;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform 0.25s cubic-bezier(0.32, 0.72, 0, 1),
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.ctrl-btn svg {
+  pointer-events: none;
+}
+
+.ctrl-btn.ctrl-side {
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.ctrl-btn.ctrl-side:hover {
+  color: #fff;
+  transform: scale(1.08);
+}
+
+.ctrl-btn.ctrl-side:active {
+  transform: scale(0.9);
+}
+
+.ctrl-btn.ctrl-main {
+  width: 32px;
+  height: 32px;
+  background: #fff;
+  color: #000;
+}
+
+.ctrl-btn.ctrl-main:hover {
+  transform: scale(1.07);
+  background: #f2f2f2;
+}
+
+.ctrl-btn.ctrl-main:active {
+  transform: scale(0.92);
+}
+
+.sp-progress-row {
+  grid-area: progress;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.sp-time {
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.6);
+  min-width: 28px;
+}
+
+.sp-time:first-child { text-align: right; }
+.sp-time:last-child { text-align: left; }
+
+.scrubber {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+}
+
+.scrubber-track {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  transition: height 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.scrubber:hover .scrubber-track,
+.scrubber.dragging .scrubber-track {
+  height: 8px;
+}
+
+.scrubber-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+.scrubber-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  border-radius: 999px;
+  background: #fff;
+  pointer-events: none;
+  transform: translate3d(0, -50%, 0) scale(1);
+  will-change: transform;
+}
+
+/* 3. Giữa-phải: Lời bài hát */
+.sp-lyrics-wrap {
+  grid-area: lyrics;
+  width: 100%;
+  min-width: 0;
+  min-height: 20px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    opacity 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.sp-lyrics-wrap.is-hidden {
+  opacity: 0;
+  transform: translate3d(0, 4px, 0);
+  pointer-events: none;
+}
+
+.sp-lyric-text {
+  font-size: clamp(12px, 0.9vw, 14px);
+  font-weight: 500;
+  line-height: 1.32;
+  color: rgba(255, 255, 255, 0.88);
+  text-align: center;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+
+/* 4. Phải: Mic + Loa + Volume */
+.sp-right {
+  grid-area: right;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.sp-icon-btn {
+  grid-area: mic;
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    color 0.2s ease,
+    transform 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.sp-icon-btn svg {
+  pointer-events: none;
+}
+
+.sp-icon-btn:hover {
+  color: #fff;
+  transform: scale(1.08);
+}
+
+.sp-icon-btn.active {
+  color: #fff;
+}
+
+.sp-icon-btn.active::after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.vol-edge-btn {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    color 0.2s ease,
+    transform 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.vol-edge-btn svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.vol-edge-btn:hover {
+  color: #fff;
+  transform: scale(1.1);
+}
+
+.vol-edge-btn:active {
+  transform: scale(0.88);
+}
+
+.vol-scrubber {
+  flex: 0 0 clamp(72px, 6.8vw, 128px);
+  width: clamp(72px, 6.8vw, 128px);
+}
+
+.vol-scrubber .scrubber-track {
+  height: 5px;
+  border-radius: 999px;
+}
+
+.vol-scrubber:hover .scrubber-track,
+.vol-scrubber.dragging .scrubber-track {
+  height: 8px;
+}
+
+.vol-scrubber .scrubber-thumb {
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+}
+
+/* ====== THÔNG BÁO COPY EMAIL ====== */
+.copy-toast {
+  position: fixed;
+  bottom: 98px;
+  left: 50%;
+  z-index: 30;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 18, 22, 0.88);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, 14px, 0) scale(0.92);
+  transition:
+    opacity 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+    transform 0.42s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+.copy-toast.show {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+
+/* ====== CỬA SỔ HẸP / TABLET (≤ 860px) ====== */
+@media (max-width: 860px) {
+  .profile-layout {
+    height: calc(100% - 122px);
+  }
+
+  .spotify-bar {
+    grid-template-areas:
+      "left center right"
+      "lyrics lyrics lyrics";
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 1.2fr) auto;
+    row-gap: 7px;
+    padding: 10px 16px 9px;
+  }
+
+  .spotify-bar.lyrics-off {
+    grid-template-areas: "left center right";
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 1.25fr) minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .sp-lyrics-wrap {
+    padding: 6px 0 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    max-height: 28px;
+  }
+
+  .sp-lyric-text {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .copy-toast {
+    bottom: 132px;
+  }
+}
+
+/* ====== ĐIỆN THOẠI (≤ 760px): MINI-PLAYER KIỂU iOS ====== */
+@media (max-width: 760px) {
+  #profile-screen {
+    overflow-y: auto;
+  }
+
+  .profile-layout {
+    height: auto;
+    min-height: 100%;
+    padding: 40px 22px 176px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .left-col {
+    width: 100%;
+  }
+
+  .profile-name {
+    font-size: clamp(36px, 10vw, 52px);
+  }
+
+  .profile-bio {
+    font-size: 16px;
+    margin-left: auto;
+    margin-right: auto;
+    margin-bottom: 22px;
+  }
+
+  .social-links {
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .spotify-bar {
+    width: calc(100% - 20px);
+    bottom: 10px;
+    min-height: 0;
+    padding: 11px 14px 10px;
+    border-radius: 20px;
+    grid-template-areas:
+      "left controls"
+      "progress progress"
+      "lyrics mic";
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    row-gap: 6px;
+  }
+
+  .spotify-bar.lyrics-off {
+    grid-template-areas:
+      "left controls"
+      "progress progress"
+      ". mic";
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .sp-center,
+  .sp-right {
+    display: contents;
+  }
+
+  .music-cover {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+  }
+
+  .music-waveform,
+  #mute-btn,
+  #vol-scrubber {
+    display: none;
+  }
+
+  .music-controls {
+    gap: 6px;
+    justify-self: end;
+  }
+
+  .ctrl-btn.ctrl-side {
+    width: 28px;
+    height: 28px;
+  }
+
+  .ctrl-btn.ctrl-main {
+    width: 34px;
+    height: 34px;
+  }
+
+  .sp-progress-row {
+    gap: 8px;
+  }
+
+  .sp-lyrics-wrap {
+    justify-content: flex-start;
+    padding: 4px 0 0;
+    border-top: none;
+    max-height: 22px;
+  }
+
+  .sp-lyric-text {
+    font-size: 12.5px;
+    text-align: left;
+    color: rgba(255, 255, 255, 0.78);
+  }
+
+  .sp-icon-btn {
+    justify-self: end;
+    width: 26px;
+    height: 26px;
+  }
+
+  .copy-toast {
+    bottom: 152px;
+    font-size: 12.5px;
+  }
+}

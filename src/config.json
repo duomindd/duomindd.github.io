@@ -1,0 +1,20 @@
+{
+  "profile": {
+    "name": "[薄荷] Mindd",
+    "bio": "A simple human & Love Vibe coding, Music,... ."
+  },
+  "music": {
+    "title": "Tâm Sự Với Em Sau Này",
+    "artist": "Sino, Nguyên",
+    "audio": "./src/assets/Sino, Nguyên - Tâm Sự Với Em Sau Này.mp3",
+    "lrc": "./src/assets/Sino, Nguyên - Tâm Sự Với Em Sau Này.lrc"
+  },
+  "socials": [
+    { "label": "Discord", "url": "https://discord.com/users/1158763555001204808" },
+    { "label": "Facebook", "url": "https://facebook.com/duomindd" },
+    { "label": "TikTok", "url": "https://tiktok.com/@duomindd" },
+    { "label": "Roblox", "url": "https://roblox.com/users/8179163137/profile" },
+    { "label": "Steam", "url": "https://steamcommunity.com/id/duomindd" },
+    { "label": "Email", "copy":  "duoquamin@gmail.com" }
+  ]
+}
