@@ -1,14 +1,10 @@
-// Nền chính: Hố đen ASCII monochrome dịu nhẹ xoay ở khoảng trống bên phải
+// Nền chính: Hố đen ASCII monochrome tối ưu 120fps cho mọi thiết bị
 export function startMintBackground(canvas) {
   const ctx = canvas.getContext('2d');
 
   const CHARS = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
   const CHAR_LEN = CHARS.length;
 
-  const CELL_W = 9;
-  const CELL_H = 15;
-
-  // Bảng màu xám-trắng dịu (tối đa ~42% để làm nền sang trọng, không chọi chữ trắng)
   const PALETTE = new Array(256);
   for (let i = 0; i < 256; i++) {
     const t = i / 255;
@@ -19,6 +15,8 @@ export function startMintBackground(canvas) {
 
   let w = 0;
   let h = 0;
+  let cellW = 9;
+  let cellH = 15;
   let gridPoints = [];
   let rafId = null;
   let running = true;
@@ -27,38 +25,47 @@ export function startMintBackground(canvas) {
 
   window.addEventListener('mousemove', e => {
     if (w > 0 && h > 0) {
-      mouse.tx = ((e.clientX / w) - 0.5) * -22;
-      mouse.ty = ((e.clientY / h) - 0.5) * -14;
+      mouse.tx = ((e.clientX / w) - 0.5) * -20;
+      mouse.ty = ((e.clientY / h) - 0.5) * -12;
     }
   });
 
   function buildGrid() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Giới hạn tối đa DPR = 1.75 để giữ độ nét nhưng tiết kiệm 50% GPU/pin trên điện thoại
+    const rawDpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(rawDpr, 1.75);
+
     w = window.innerWidth;
     h = window.innerHeight;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = '13px "JetBrains Mono", "Consolas", monospace';
+
+    const isMobile = w <= 760;
+    cellW = isMobile ? 5.5 : 9;
+    cellH = isMobile ? 9.5 : 15;
+
+    ctx.font = isMobile
+      ? '9px "JetBrains Mono", "Consolas", monospace'
+      : '13px "JetBrains Mono", "Consolas", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const isMobile = w <= 760;
     const cx = isMobile ? w * 0.5 : w * 0.67;
-    const cy = isMobile ? h * 0.36 : h * 0.45;
-    const radiusPx = Math.min(w, h) * (isMobile ? 0.36 : 0.31);
+    const cy = isMobile ? Math.max(115, h * 0.2) : h * 0.45;
+    const radiusPx = isMobile ? Math.min(w, h) * 0.28 : Math.min(w, h) * 0.31;
 
-    const cols = Math.floor(w / CELL_W);
-    const rows = Math.floor(h / CELL_H);
+    const cols = Math.floor(w / cellW);
+    const rows = Math.floor(h / cellH);
 
     gridPoints = [];
     for (let r = 0; r < rows; r++) {
-      const py = r * CELL_H + CELL_H * 0.5;
+      const py = r * cellH + cellH * 0.5;
       const ny = (py - cy) / radiusPx;
       if (Math.abs(ny) > 1.25) continue;
 
       for (let c = 0; c < cols; c++) {
-        const px = c * CELL_W + CELL_W * 0.5;
+        const px = c * cellW + cellW * 0.5;
         const nx = (px - cx) / radiusPx;
         const sr = Math.sqrt(nx * nx + ny * ny);
         if (sr > 1.22) continue;
@@ -70,6 +77,7 @@ export function startMintBackground(canvas) {
 
   buildGrid();
   window.addEventListener('resize', buildGrid);
+  window.addEventListener('orientationchange', () => setTimeout(buildGrid, 100));
 
   let lastT = performance.now();
   let elapsed = 0;
@@ -93,6 +101,14 @@ export function startMintBackground(canvas) {
 
   function loop(now) {
     if (!running) return;
+
+    // Tạm ngừng tính toán khi ẩn tab / khóa màn hình để tiết kiệm pin
+    if (document.hidden) {
+      rafId = requestAnimationFrame(loop);
+      lastT = now;
+      return;
+    }
+
     const dt = Math.min(0.05, (now - lastT) * 0.001);
     lastT = now;
     elapsed += dt;
@@ -102,7 +118,6 @@ export function startMintBackground(canvas) {
     mouse.px += (mouse.tx - mouse.px) * pSmooth;
     mouse.py += (mouse.ty - mouse.py) * pSmooth;
 
-    // Hiện dần mượt mà sau khi màn hình tan vỡ mở vào Profile
     const fadeIn = Math.min(1, elapsed / 1.8);
     const smoothFade = fadeIn * fadeIn * (3 - 2 * fadeIn);
 

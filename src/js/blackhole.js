@@ -5,10 +5,6 @@ export function startBlackholeAnimation(canvas) {
   const CHAR_LEN = CHARS.length;
   const DUST_CHARS = ['.', ',', ':', "'", '`', '*', '-'];
 
-  const CELL_W = 8;
-  const CELL_H = 14;
-
-  // Bảng 256 màu Monochrome thuần túy
   const PALETTE = new Array(256);
   for (let i = 0; i < 256; i++) {
     const t = i / 255;
@@ -16,7 +12,6 @@ export function startBlackholeAnimation(canvas) {
     PALETTE[i] = `rgb(${v},${v},${v})`;
   }
 
-  // Thông số vật lý hố đen dùng chung toàn file
   const ROLL = 0.35;
   const PITCH = 0.16;
   const CAM_DIST = 5.2;
@@ -26,18 +21,20 @@ export function startBlackholeAnimation(canvas) {
   const DISK_INNER = 0.90;
   const DISK_OUTER = 2.38;
 
-  const FORM_DURATION = 3.4;    // Từ từ hiện ra trong 3.4 giây
-  const SHATTER_DURATION = 1.75; // Thời gian hiệu ứng tan vỡ chạy trọn vẹn
+  const FORM_DURATION = 3.4;
+  const SHATTER_DURATION = 1.75;
 
   let width = 0;
   let height = 0;
+  let cellW = 8;
+  let cellH = 14;
   let gridPoints = [];
   let lastFramePoints = [];
   let shards = [];
   let rafId = null;
   let running = true;
 
-  let state = 'forming'; // 'forming' | 'idle' | 'shattering'
+  let state = 'forming';
   let elapsed = 0;
   let diskSpin = 0;
   let shatterTime = 0;
@@ -54,25 +51,34 @@ export function startBlackholeAnimation(canvas) {
   }
 
   function buildGrid() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rawDpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(rawDpr, 1.75);
+
     width = window.innerWidth;
     height = window.innerHeight;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = '13px "JetBrains Mono", "Consolas", monospace';
+
+    const isMobile = width <= 640;
+    cellW = isMobile ? 5.5 : 8;
+    cellH = isMobile ? 10 : 14;
+
+    ctx.font = isMobile
+      ? '9.5px "JetBrains Mono", "Consolas", monospace'
+      : '13px "JetBrains Mono", "Consolas", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const cols = Math.floor(width / CELL_W);
-    const rows = Math.floor(height / CELL_H);
-    const radiusPx = Math.min(width, height) * 0.35;
+    const cols = Math.floor(width / cellW);
+    const rows = Math.floor(height / cellH);
+    const radiusPx = Math.min(width, height) * (isMobile ? 0.42 : 0.35);
 
     gridPoints = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const px = c * CELL_W + CELL_W * 0.5;
-        const py = r * CELL_H + CELL_H * 0.5;
+        const px = c * cellW + cellW * 0.5;
+        const py = r * cellH + cellH * 0.5;
         const nx = (px - width * 0.5) / radiusPx;
         const ny = (py - height * 0.5) / radiusPx;
         const screenR = Math.sqrt(nx * nx + ny * ny);
@@ -83,14 +89,12 @@ export function startBlackholeAnimation(canvas) {
     }
   }
 
-  // Tạo các mảng vỡ ký tự ASCII ngay tại đúng vị trí hố đen lúc người dùng bấm
   function buildShatterShards() {
     const cx = width * 0.5;
     const cy = height * 0.5;
     const maxDim = Math.max(width, height);
     const SECTOR_COUNT = 16;
 
-    // Tạo vận tốc riêng cho từng mảng nứt để vỡ thành từng cụm sắc nét
     const sectorMeta = Array.from({ length: SECTOR_COUNT }, (_, s) => ({
       delay: hash1(s + 1) * 0.16,
       speedMul: 0.72 + hash1(s + 19) * 0.95,
@@ -113,7 +117,6 @@ export function startBlackholeAnimation(canvas) {
       const ang = baseAng + sm.angBias + (Math.random() - 0.5) * 0.22;
       const speed = (150 + Math.random() * 260) * sm.speedMul * (0.65 + normDist * 0.55);
 
-      // Cộng thêm chút quán tính xoáy tiếp tuyến của đĩa bồi tụ
       const tangentVx = (-dy / dist) * (50 + Math.random() * 55);
       const tangentVy = (dx / dist) * (50 + Math.random() * 55);
 
@@ -136,7 +139,7 @@ export function startBlackholeAnimation(canvas) {
     }
   }
 
-  function renderBlackhole(scale, globalFade) {
+  function renderBlackhole(scale, globalFade, drawToCanvas = true) {
     const cosP = Math.cos(PITCH);
     const sinP = Math.sin(PITCH);
     const cosR = Math.cos(ROLL);
@@ -264,9 +267,11 @@ export function startBlackholeAnimation(canvas) {
       const colorIdx = Math.min(255, Math.max(0, (Math.pow(finalLum, 0.9) * 255) | 0));
       const color = PALETTE[colorIdx];
 
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = color;
-      ctx.fillText(ch, pt.px, pt.py);
+      if (drawToCanvas) {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = color;
+        ctx.fillText(ch, pt.px, pt.py);
+      }
 
       lastFramePoints.push({ px: pt.px, py: pt.py, ch, color, alpha: Math.min(1, lum * 1.15) });
     }
@@ -277,7 +282,6 @@ export function startBlackholeAnimation(canvas) {
     const cx = width * 0.5;
     const cy = height * 0.5;
 
-    // Vòng xung kích nứt vỡ ở 0.45s đầu khi bấm vào
     if (shatterTime < 0.48) {
       const rp = shatterTime / 0.48;
       const ringR = Math.min(width, height) * (0.06 + easeOutCubic(rp) * 0.52);
@@ -299,7 +303,6 @@ export function startBlackholeAnimation(canvas) {
       const localT = shatterTime - sh.delay;
 
       if (localT < 0) {
-        // Mảnh chưa nứt kịp thì rung nhẹ chờ vỡ
         aliveCount++;
         const jitterX = (Math.random() - 0.5) * 3.5;
         const jitterY = (Math.random() - 0.5) * 3.5;
@@ -312,7 +315,6 @@ export function startBlackholeAnimation(canvas) {
       if (localT >= sh.maxLife) continue;
       aliveCount++;
 
-      // Cập nhật lực cản không khí & rơi nhẹ
       const damping = Math.exp(-sh.drag * dt);
       sh.vx *= damping;
       sh.vy = sh.vy * damping + sh.gravity * dt;
@@ -342,6 +344,13 @@ export function startBlackholeAnimation(canvas) {
 
   function render(now) {
     if (!running) return;
+
+    if (document.hidden) {
+      rafId = requestAnimationFrame(render);
+      lastTimestamp = now;
+      return;
+    }
+
     const dt = Math.min(0.05, (now - lastTimestamp) * 0.001);
     lastTimestamp = now;
     elapsed += dt;
@@ -360,7 +369,6 @@ export function startBlackholeAnimation(canvas) {
       if (state === 'forming') {
         const p = Math.min(1, elapsed / FORM_DURATION);
         const eased = easeOutCubic(p);
-        // Từ từ hiện rõ dần từ bóng tối tuyệt đối
         scale = 0.36 + 0.64 * eased;
         globalFade = Math.pow(p, 1.55);
         spinRate = 0.55 + eased * 0.6;
@@ -368,7 +376,7 @@ export function startBlackholeAnimation(canvas) {
       }
 
       diskSpin += dt * spinRate;
-      renderBlackhole(scale, globalFade);
+      renderBlackhole(scale, globalFade, true);
     }
 
     if (running) {
@@ -378,6 +386,7 @@ export function startBlackholeAnimation(canvas) {
 
   buildGrid();
   window.addEventListener('resize', buildGrid);
+  window.addEventListener('orientationchange', () => setTimeout(buildGrid, 100));
   rafId = requestAnimationFrame(render);
 
   return {
@@ -386,6 +395,9 @@ export function startBlackholeAnimation(canvas) {
       state = 'shattering';
       shatterTime = 0;
       onShatterDone = callback;
+      if (lastFramePoints.length < 30) {
+        renderBlackhole(0.75, 0.75, false);
+      }
       buildShatterShards();
     },
     destroy() {

@@ -13,7 +13,6 @@ let entered = false;
 let lastLyricIdx = -2;
 let lastDisplayedSecond = -1;
 
-// Trạng thái âm lượng & Web Audio Analyser để 4 vạch sóng âm bám nhịp nhạc thật
 let currentVolume = 0.5;
 let isMuted = false;
 let audioCtx = null;
@@ -55,6 +54,12 @@ function initAudioAnalyser() {
     gainNode = null;
   }
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+});
 
 function applyAudioOutput() {
   const target = isMuted ? 0 : currentVolume;
@@ -131,8 +136,10 @@ const SOCIAL_ICONS = {
     </svg>`
 };
 
-// 0. Thu nhỏ pointer.cur về 32px chuẩn mặc định
+// 0. Thu nhỏ pointer.cur trên thiết bị có chuột (tự bỏ qua trên màn hình cảm ứng)
 async function applyResizedCursor(curUrl, targetSize = 32) {
+  if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return;
+
   try {
     const res = await fetch(curUrl);
     if (!res.ok) return;
@@ -162,6 +169,8 @@ async function applyResizedCursor(curUrl, targetSize = 32) {
     const hotspotY = view.getUint16(entryOff + 6, true);
     const dataSize = view.getUint32(entryOff + 8, true);
     const dataOffset = view.getUint32(entryOff + 12, true);
+
+    if (dataOffset + dataSize > buf.byteLength) return;
 
     let blob;
     const bytes = new Uint8Array(buf);
@@ -354,20 +363,21 @@ function initPixelTypeEffect(el) {
     }
   }
 
-  el.addEventListener('mouseenter', e => {
+  el.addEventListener('pointerenter', e => {
+    if (e.pointerType !== 'mouse') return;
     measure();
     isHovered = true;
     const idx = findClosestIndex(e.clientX);
     applyTarget(idx, true);
   });
 
-  el.addEventListener('mousemove', e => {
-    if (!isHovered) return;
+  el.addEventListener('pointermove', e => {
+    if (!isHovered || e.pointerType !== 'mouse') return;
     const idx = findClosestIndex(e.clientX);
     if (idx !== activeIdx) applyTarget(idx, false);
   });
 
-  el.addEventListener('mouseleave', () => {
+  el.addEventListener('pointerleave', () => {
     isHovered = false;
     for (const item of targets) {
       item.span.classList.remove('pt-active');
@@ -434,7 +444,8 @@ function initSocialSprings(container) {
   }));
 
   for (const st of states) {
-    st.el.addEventListener('pointerenter', () => {
+    st.el.addEventListener('pointerenter', e => {
+      if (e.pointerType !== 'mouse') return;
       st.hovered = true;
       st.tScale = st.pressed ? 0.86 : 1.12;
     });
@@ -506,11 +517,15 @@ async function copyText(text, toastLabel = 'Copied email') {
   }, 1600);
 }
 
-// 1C. Tên bài hát tự cuộn ngang kiểu biển quảng cáo (chỉ cuộn khi thật sự bị tràn)
+// 1C. Tên bài hát tự cuộn ngang biển quảng cáo
 const songTitleEl = document.getElementById('song-title');
 const spLeftEl = document.querySelector('.sp-left');
+let lastMarqueeScrolling = null;
+let lastCycleW = 0;
 
 function setupTitleMarquee(text) {
+  lastMarqueeScrolling = null;
+  lastCycleW = 0;
   songTitleEl.classList.remove('is-scrolling');
   songTitleEl.innerHTML = '';
 
@@ -541,6 +556,10 @@ function updateTitleMarqueeState() {
   const clone = track.children[1];
   if (!item1 || !clone) return;
 
+  const prevPad = item1.style.paddingRight;
+  const prevCloneDisplay = clone.style.display;
+  const hadScrolling = songTitleEl.classList.contains('is-scrolling');
+
   songTitleEl.classList.remove('is-scrolling');
   clone.style.display = 'none';
   item1.style.paddingRight = '0px';
@@ -549,15 +568,28 @@ function updateTitleMarqueeState() {
   const metaEl = songTitleEl.parentElement;
   const availableW = metaEl ? metaEl.clientWidth : songTitleEl.clientWidth;
   const textW = item1.scrollWidth;
+  const shouldScroll = availableW > 0 && textW > availableW + 4;
 
-  if (availableW > 0 && textW > availableW + 4) {
+  if (shouldScroll) {
     item1.style.paddingRight = '42px';
     clone.style.paddingRight = '42px';
     clone.style.display = 'inline-block';
+    const cycleW = Math.round(item1.getBoundingClientRect().width);
+    if (!hadScrolling || Math.abs(cycleW - lastCycleW) > 2) {
+      lastCycleW = cycleW;
+      const dur = Math.max(7, cycleW / 32);
+      songTitleEl.style.setProperty('--marquee-dur', `${dur.toFixed(2)}s`);
+    }
     songTitleEl.classList.add('is-scrolling');
-    const cycleW = item1.getBoundingClientRect().width;
-    const dur = Math.max(7, cycleW / 32);
-    songTitleEl.style.setProperty('--marquee-dur', `${dur.toFixed(2)}s`);
+    lastMarqueeScrolling = true;
+  } else {
+    lastMarqueeScrolling = false;
+    lastCycleW = 0;
+    if (prevCloneDisplay === 'inline-block' && prevPad === '42px' && availableW === 0) {
+      clone.style.display = prevCloneDisplay;
+      item1.style.paddingRight = prevPad;
+      clone.style.paddingRight = prevPad;
+    }
   }
 }
 
@@ -568,14 +600,13 @@ if (window.ResizeObserver && spLeftEl) {
   leftRO.observe(spLeftEl);
 }
 
-// 2. Bật/tắt lời bài hát (mặc định bật; khi tắt thanh play trượt mượt vào chính giữa)
+// 2. Bật/tắt lời bài hát
 const spotifyBar = document.querySelector('.spotify-bar');
 const spCenterEl = document.querySelector('.sp-center');
 const spLyricsWrap = document.getElementById('sp-lyrics-wrap');
 const lyricCurrentEl = document.getElementById('lyric-current');
 const lyricsToggleBtn = document.getElementById('lyrics-toggle-btn');
 
-// Đảm bảo mặc định luôn bật lời
 spotifyBar.classList.remove('lyrics-off');
 spLyricsWrap.classList.remove('is-hidden');
 lyricsToggleBtn.classList.add('active');
@@ -583,8 +614,6 @@ lyricsToggleBtn.classList.add('active');
 lyricsToggleBtn.addEventListener('click', () => {
   lyricsToggleBtn.blur();
   const isMobile = window.innerWidth <= 760;
-
-  // Đo vị trí trước khi đổi layout để tạo hiệu ứng trượt FLIP mượt
   const beforeRect = !isMobile && spCenterEl ? spCenterEl.getBoundingClientRect() : null;
 
   const willHide = !spotifyBar.classList.contains('lyrics-off');
@@ -625,94 +654,111 @@ lyricsToggleBtn.addEventListener('click', () => {
 });
 
 async function initData() {
-  const res = await fetch('./src/config.json');
-  const config = await res.json();
+  try {
+    const res = await fetch('./src/config.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status} - Không tải được config.json`);
+    const config = await res.json();
 
-  const nameEl = document.getElementById('profile-name');
-  nameEl.textContent = config.profile.name;
-  initPixelTypeEffect(nameEl);
+    const nameEl = document.getElementById('profile-name');
+    nameEl.textContent = config.profile?.name || 'Mindd';
+    initPixelTypeEffect(nameEl);
 
-  document.getElementById('profile-bio').textContent = config.profile.bio;
+    document.getElementById('profile-bio').textContent = config.profile?.bio || '';
 
-  const socialsWrap = document.getElementById('social-links');
-  socialsWrap.innerHTML = '';
+    const socialsWrap = document.getElementById('social-links');
+    socialsWrap.innerHTML = '';
 
-  for (const s of config.socials) {
-    const key = (s.label || '').trim().toLowerCase();
-    const iconSvg = SOCIAL_ICONS[key] || SOCIAL_ICONS.default;
-    const copyVal =
-      s.copy || (typeof s.url === 'string' && s.url.startsWith('mailto:') ? s.url.slice(7) : null);
+    for (const s of (config.socials || [])) {
+      const key = (s.label || '').trim().toLowerCase();
+      const iconSvg = SOCIAL_ICONS[key] || SOCIAL_ICONS.default;
+      const copyVal =
+        s.copy || (typeof s.url === 'string' && s.url.startsWith('mailto:') ? s.url.slice(7) : null);
 
-    if (copyVal) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'social-item';
-      btn.setAttribute('aria-label', `Copy ${s.label}`);
-      btn.innerHTML = iconSvg;
+      if (copyVal) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'social-item';
+        btn.setAttribute('aria-label', `Copy ${s.label}`);
+        btn.innerHTML = iconSvg;
 
-      let resetTimer = null;
-      btn.addEventListener('click', () => {
-        btn.blur();
-        copyText(copyVal, `Copied: ${copyVal}`);
-        btn.innerHTML = ICON_CHECK;
-        const svg = btn.querySelector('svg');
-        if (svg) {
-          svg.animate(
-            [
-              { transform: 'scale(0.55)', opacity: 0.4 },
-              { transform: 'scale(1)', opacity: 1 }
-            ],
-            { duration: 320, easing: 'cubic-bezier(0.22, 1.35, 0.36, 1)' }
-          );
-        }
-        clearTimeout(resetTimer);
-        resetTimer = setTimeout(() => {
-          btn.innerHTML = iconSvg;
-        }, 1600);
-      });
-      socialsWrap.appendChild(btn);
-    } else {
-      const a = document.createElement('a');
-      a.className = 'social-item';
-      a.href = s.url || '#';
-      a.target = '_blank';
-      a.rel = 'noreferrer';
-      a.setAttribute('aria-label', s.label || 'Social link');
-      a.innerHTML = iconSvg;
-      socialsWrap.appendChild(a);
-    }
-  }
-
-  initSocialSprings(socialsWrap);
-
-  setupTitleMarquee(config.music.title);
-  if (config.music.artist) {
-    document.getElementById('song-artist').textContent = config.music.artist;
-  }
-  audio.src = encodeURI(config.music.audio);
-  audio.loop = false;
-
-  if (config.music.lrc) {
-    try {
-      const lrcRes = await fetch(encodeURI(config.music.lrc));
-      if (!lrcRes.ok) {
-        throw new Error(`HTTP ${lrcRes.status} - Không tìm thấy ${config.music.lrc}`);
+        let resetTimer = null;
+        btn.addEventListener('click', () => {
+          btn.blur();
+          copyText(copyVal, `Copied: ${copyVal}`);
+          btn.innerHTML = ICON_CHECK;
+          const svg = btn.querySelector('svg');
+          if (svg) {
+            svg.animate(
+              [
+                { transform: 'scale(0.55)', opacity: 0.4 },
+                { transform: 'scale(1)', opacity: 1 }
+              ],
+              { duration: 320, easing: 'cubic-bezier(0.22, 1.35, 0.36, 1)' }
+            );
+          }
+          clearTimeout(resetTimer);
+          resetTimer = setTimeout(() => {
+            btn.innerHTML = iconSvg;
+          }, 1600);
+        });
+        socialsWrap.appendChild(btn);
+      } else {
+        const a = document.createElement('a');
+        a.className = 'social-item';
+        a.href = s.url || '#';
+        a.target = '_blank';
+        a.rel = 'noreferrer';
+        a.setAttribute('aria-label', s.label || 'Social link');
+        a.innerHTML = iconSvg;
+        socialsWrap.appendChild(a);
       }
-      const lrcText = await lrcRes.text();
-      lyrics = parseLRC(lrcText);
-    } catch (err) {
-      console.error('Lỗi tải file LRC:', err);
     }
-  }
 
-  syncLyricsAt(0);
+    initSocialSprings(socialsWrap);
+
+    setupTitleMarquee(config.music?.title || 'Unknown Title');
+    if (config.music?.artist) {
+      document.getElementById('song-artist').textContent = config.music.artist;
+    }
+    if (config.music?.audio) {
+      audio.src = encodeURI(config.music.audio);
+      audio.loop = false;
+    }
+
+    if (config.music?.lrc) {
+      try {
+        const lrcRes = await fetch(encodeURI(config.music.lrc));
+        if (!lrcRes.ok) {
+          throw new Error(`HTTP ${lrcRes.status} - Không tìm thấy ${config.music.lrc}`);
+        }
+        const lrcText = await lrcRes.text();
+        lyrics = parseLRC(lrcText);
+      } catch (err) {
+        console.error('Lỗi tải file LRC:', err);
+      }
+    }
+
+    syncLyricsAt(0);
+  } catch (err) {
+    console.error('Lỗi khởi tạo config:', err);
+  }
 }
 
 // 3. Parse file LRC
 function parseLRC(text) {
   const lines = text.split(/\r?\n/);
   const result = [];
-  const timeTagRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  const timeTagRegex = /\[(\d{1,2}):(\d{2})(?:[.,:](\d{1,3}))?\]/g;
+  const offsetRegex = /\[offset:\s*([+-]?\d+)\s*\]/i;
+
+  let offsetSec = 0;
+  for (const line of lines) {
+    const om = line.match(offsetRegex);
+    if (om) {
+      offsetSec = parseInt(om[1], 10) / 1000;
+      break;
+    }
+  }
 
   for (const line of lines) {
     const matches = [...line.matchAll(timeTagRegex)];
@@ -720,7 +766,7 @@ function parseLRC(text) {
 
     const content = line
       .replace(timeTagRegex, '')
-      .replace(/<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>/g, '')
+      .replace(/<\d{1,2}:\d{2}(?:[.,:]\d{1,3})?>/g, '')
       .trim();
 
     for (const m of matches) {
@@ -728,14 +774,14 @@ function parseLRC(text) {
       const sec = parseInt(m[2], 10);
       const msRaw = m[3] || '0';
       const ms = parseInt(msRaw.padEnd(3, '0').slice(0, 3), 10);
-      const time = min * 60 + sec + ms / 1000;
+      const time = Math.max(0, min * 60 + sec + ms / 1000 + offsetSec);
       result.push({ time, text: content });
     }
   }
   return result.sort((a, b) => a.time - b.time);
 }
 
-// 4. Click vào hố đen -> Khởi tạo Analyser + chờ tan vỡ xong mới vào Profile
+// 4. Click vào hố đen -> Vào Profile
 splashScreen.addEventListener('click', () => {
   if (entered) return;
   entered = true;
@@ -761,7 +807,7 @@ splashScreen.addEventListener('click', () => {
   });
 });
 
-// 5. Trình phát nhạc Spotify GPU 120fps + Sóng âm nhún vừa phải theo nhịp thật & random
+// 5. Trình phát nhạc Spotify GPU 120fps + Sóng âm
 const musicCard = document.querySelector('.music-card');
 const waveBarEls = [...document.querySelectorAll('.music-waveform span')];
 const curTimeEl = document.getElementById('current-time');
@@ -878,7 +924,8 @@ function createGpuScrubber(rootEl, fillEl, thumbEl, onChange, onDragEnd) {
     return Math.max(0, Math.min(1, (e.clientX - rect.left) / width));
   }
 
-  rootEl.addEventListener('pointerenter', () => {
+  rootEl.addEventListener('pointerenter', e => {
+    if (e.pointerType !== 'mouse') return;
     isHovered = true;
     targetThumbScale = isDragging ? 1.4 : 1.25;
   });
@@ -959,6 +1006,14 @@ const progressCtrl = createGpuScrubber(
       audio.currentTime = newTime;
       syncLyricsAt(newTime);
     }
+  },
+  (r) => {
+    if (r >= 0.995 && audio.duration) {
+      isRewinding = true;
+      rewindStartRatio = r;
+      rewindStartTime = performance.now();
+      syncLyricsAt(0);
+    }
   }
 );
 
@@ -1017,7 +1072,7 @@ function syncLyricsAt(cur) {
     return;
   }
 
-  let idx = 0;
+  let idx = -1;
   for (let i = 0; i < lyrics.length; i++) {
     if (cur >= lyrics[i].time) idx = i;
     else break;
@@ -1025,7 +1080,7 @@ function syncLyricsAt(cur) {
 
   if (idx !== lastLyricIdx) {
     lastLyricIdx = idx;
-    const text = lyrics[idx].text || '...';
+    const text = idx >= 0 ? (lyrics[idx].text || '...') : '...';
 
     lyricCurrentEl.animate(
       [
@@ -1044,6 +1099,7 @@ function easeInOutCubic(t) {
 }
 
 audio.addEventListener('ended', () => {
+  if (progressCtrl.isDragging()) return;
   isRewinding = true;
   rewindStartRatio = 1;
   rewindStartTime = performance.now();
@@ -1084,6 +1140,9 @@ function uiLoop(now) {
       audio.currentTime = 0;
       lastDisplayedSecond = 0;
       curTimeEl.textContent = '0:00';
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
       audio.play().catch(() => {});
     }
   } else if (audio.duration && !progressCtrl.isDragging()) {
@@ -1125,10 +1184,10 @@ function smoothRewindToStart(shouldPlay = true) {
     if (shouldPlay && audio.paused) audio.play().catch(() => {});
     return;
   }
-  audio.pause();
   isRewinding = true;
   rewindStartRatio = currentRatio;
   rewindStartTime = performance.now();
+  audio.pause();
   syncLyricsAt(0);
 }
 
@@ -1160,15 +1219,19 @@ audio.addEventListener('play', () => {
 });
 
 audio.addEventListener('pause', () => {
+  if (isRewinding) return;
   playPauseBtn.innerHTML = ICON_PLAY;
   musicCard.classList.add('paused');
 });
 
-window.addEventListener('resize', () => {
+function handleAppResize() {
   progressCtrl.remeasure();
   volumeCtrl.remeasure();
   updateTitleMarqueeState();
-});
+}
+
+window.addEventListener('resize', handleAppResize);
+window.addEventListener('orientationchange', () => setTimeout(handleAppResize, 120));
 
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(updateTitleMarqueeState);

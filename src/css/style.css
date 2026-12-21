@@ -2,28 +2,34 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   background-color: #000;
   color: #fff;
   font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
-  cursor: url("../assets/pointer.cur"), auto;
 }
 
-#splash-screen,
-a,
-button,
-.scrubber,
-.ctrl-btn,
-.vol-edge-btn,
-.sp-icon-btn {
-  cursor: url("../assets/pointer.cur"), pointer;
+@media (hover: hover) and (pointer: fine) {
+  html, body {
+    cursor: url("../assets/pointer.cur"), auto;
+  }
+  #splash-screen,
+  a,
+  button,
+  .scrubber,
+  .ctrl-btn,
+  .vol-edge-btn,
+  .sp-icon-btn {
+    cursor: url("../assets/pointer.cur"), pointer;
+  }
 }
 
 /* ====== MÀN HÌNH SPLASH ASCII HỐ ĐEN ====== */
@@ -53,9 +59,9 @@ button,
 
 #enter-hint {
   position: absolute;
-  bottom: 32px;
+  bottom: max(28px, env(safe-area-inset-bottom, 28px));
   font-family: "JetBrains Mono", "Consolas", monospace;
-  font-size: 15px;
+  font-size: 14px;
   letter-spacing: 2px;
   color: rgba(255, 255, 255, 0.42);
   animation: pulseHint 2.2s infinite ease-in-out;
@@ -77,6 +83,7 @@ button,
   position: relative;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   scrollbar-width: none;
   opacity: 1;
@@ -100,19 +107,22 @@ button,
 #bg-canvas {
   position: fixed;
   inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
   z-index: 0;
   pointer-events: none;
 }
 
-/* ====== BỐ CỤC CHÍNH (PROFILE THUẦN TÚY) ====== */
+/* ====== BỐ CỤC CHÍNH (FLUID VỚI MỌI ĐỘ PHÂN GIẢI) ====== */
 .profile-layout {
   position: relative;
   z-index: 5;
-  height: calc(100% - 92px);
+  height: calc(100dvh - clamp(90px, 10vh, 108px));
   width: 100%;
   max-width: 1440px;
   margin: 0 auto;
-  padding: clamp(20px, 3vh, 48px) clamp(24px, 4.5vw, 64px);
+  padding: clamp(16px, 3vh, 48px) clamp(20px, 4.5vw, 64px);
   display: flex;
   align-items: center;
 }
@@ -120,7 +130,7 @@ button,
 .left-col {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 620px;
+  max-width: 640px;
   transition:
     opacity 0.9s cubic-bezier(0.32, 0.72, 0, 1),
     transform 0.9s cubic-bezier(0.32, 0.72, 0, 1);
@@ -134,11 +144,11 @@ button,
 .profile-name {
   position: relative;
   display: inline-block;
-  font-size: clamp(44px, 4.8vw, 76px);
+  font-size: clamp(38px, 4.8vw, 76px);
   font-weight: 700;
   line-height: 1.04;
   padding: 2px 1px;
-  margin: -2px -1px clamp(14px, 1.8vw, 22px) -1px;
+  margin: -2px -1px clamp(12px, 1.8vw, 22px) -1px;
   text-shadow: 0 0 28px rgba(255, 255, 255, 0.5);
   letter-spacing: -0.025em;
 }
@@ -183,7 +193,7 @@ button,
   bottom: calc(100% + 6px);
   left: 0;
   font-family: "JetBrains Mono", "Consolas", monospace;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
@@ -219,10 +229,10 @@ button,
 }
 
 .profile-bio {
-  font-size: clamp(17px, 1.5vw, 24px);
+  font-size: clamp(16px, 1.4vw, 22px);
   line-height: 1.45;
   color: rgba(255, 255, 255, 0.68);
-  margin-bottom: clamp(22px, 2.5vw, 32px);
+  margin-bottom: clamp(18px, 2.2vw, 28px);
 }
 
 /* ====== SOCIAL LOGOS ====== */
@@ -230,7 +240,7 @@ button,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: clamp(10px, 0.9vw, 14px);
+  gap: clamp(8px, 0.9vw, 14px);
 }
 
 .social-item {
@@ -254,33 +264,34 @@ button,
   transition: filter 0.35s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.social-item:hover {
-  color: #fff;
+@media (hover: hover) and (pointer: fine) {
+  .social-item:hover {
+    color: #fff;
+  }
+  .social-item:hover svg {
+    filter:
+      drop-shadow(0 0 8px rgba(255, 255, 255, 0.9))
+      drop-shadow(0 0 22px rgba(255, 255, 255, 0.5));
+  }
 }
 
-.social-item:hover svg {
-  filter:
-    drop-shadow(0 0 8px rgba(255, 255, 255, 0.9))
-    drop-shadow(0 0 22px rgba(255, 255, 255, 0.5));
-}
-
-/* ====== THANH NHẠC 4 CỘT GỌN MỎNG (MẶC ĐỊNH BẬT LỜI) ====== */
+/* ====== THANH NHẠC GỌN MỎNG (TỰ CO GIÃN THEO MÀN HÌNH) ====== */
 .spotify-bar {
   position: fixed;
   left: 50%;
-  bottom: clamp(12px, 1.8vh, 20px);
+  bottom: max(12px, env(safe-area-inset-bottom, 12px));
   z-index: 20;
-  width: calc(100% - clamp(24px, 3vw, 52px));
+  width: calc(100% - clamp(20px, 3vw, 52px));
   min-height: 68px;
-  padding: 9px clamp(14px, 1.8vw, 24px);
+  padding: 8px clamp(12px, 1.8vw, 24px);
   border-radius: 20px;
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.14);
   display: grid;
   grid-template-areas: "left center lyrics right";
-  grid-template-columns: minmax(150px, 0.95fr) minmax(200px, 1.1fr) minmax(150px, 1.05fr) auto;
+  grid-template-columns: minmax(140px, 0.95fr) minmax(200px, 1.15fr) minmax(140px, 1.05fr) auto;
   align-items: center;
-  gap: clamp(12px, 1.6vw, 24px);
+  gap: clamp(10px, 1.5vw, 22px);
   transform: translate3d(-50%, 0, 0) scale(1);
   will-change: transform, opacity;
   transition:
@@ -289,7 +300,6 @@ button,
     border-color 0.3s ease;
 }
 
-/* Khi tắt lời -> chuyển sang 3 cột đối xứng để thanh play căn đúng chính giữa */
 .spotify-bar.lyrics-off {
   grid-template-areas: "left center right";
   grid-template-columns: minmax(0, 1fr) minmax(240px, 1.35fr) minmax(0, 1fr);
@@ -303,8 +313,10 @@ button,
   max-width: 560px;
 }
 
-.spotify-bar:hover {
-  border-color: rgba(255, 255, 255, 0.24);
+@media (hover: hover) and (pointer: fine) {
+  .spotify-bar:hover {
+    border-color: rgba(255, 255, 255, 0.24);
+  }
 }
 
 #profile-screen.hidden .spotify-bar {
@@ -312,7 +324,7 @@ button,
   transform: translate3d(-50%, 24px, 0) scale(0.95);
 }
 
-/* 1. Trái: Cover + Tên bài + Sóng âm ôm sát tên bài */
+/* 1. Trái: Cover + Tên bài + Sóng âm */
 .sp-left {
   grid-area: left;
   display: flex;
@@ -345,7 +357,7 @@ button,
   width: 100%;
   overflow: hidden;
   white-space: nowrap;
-  font-size: clamp(13.5px, 0.96vw, 15.5px);
+  font-size: clamp(13px, 0.95vw, 15.5px);
   font-weight: 600;
   line-height: 1.25;
   color: #fff;
@@ -390,7 +402,7 @@ button,
 }
 
 .song-status {
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.25;
   color: rgba(255, 255, 255, 0.56);
   white-space: nowrap;
@@ -398,7 +410,6 @@ button,
   text-overflow: ellipsis;
 }
 
-/* Sóng âm 4 vạch bám nhịp nhạc thật + random (GPU scaleY) */
 .music-waveform {
   display: flex;
   align-items: center;
@@ -420,7 +431,7 @@ button,
   will-change: transform, opacity;
 }
 
-/* 2. Giữa-trái (hoặc chính giữa khi tắt lời): Nút Play/Pause + Thanh tua */
+/* 2. Giữa: Controls + Progress */
 .sp-center {
   grid-area: center;
   display: flex;
@@ -466,15 +477,6 @@ button,
   color: rgba(255, 255, 255, 0.74);
 }
 
-.ctrl-btn.ctrl-side:hover {
-  color: #fff;
-  transform: scale(1.08);
-}
-
-.ctrl-btn.ctrl-side:active {
-  transform: scale(0.9);
-}
-
 .ctrl-btn.ctrl-main {
   width: 32px;
   height: 32px;
@@ -482,9 +484,19 @@ button,
   color: #000;
 }
 
-.ctrl-btn.ctrl-main:hover {
-  transform: scale(1.07);
-  background: #f2f2f2;
+@media (hover: hover) and (pointer: fine) {
+  .ctrl-btn.ctrl-side:hover {
+    color: #fff;
+    transform: scale(1.08);
+  }
+  .ctrl-btn.ctrl-main:hover {
+    transform: scale(1.07);
+    background: #f2f2f2;
+  }
+}
+
+.ctrl-btn.ctrl-side:active {
+  transform: scale(0.9);
 }
 
 .ctrl-btn.ctrl-main:active {
@@ -514,7 +526,7 @@ button,
   position: relative;
   flex: 1 1 auto;
   width: 100%;
-  height: 16px;
+  height: 18px;
   display: flex;
   align-items: center;
   touch-action: none;
@@ -627,11 +639,6 @@ button,
   pointer-events: none;
 }
 
-.sp-icon-btn:hover {
-  color: #fff;
-  transform: scale(1.08);
-}
-
 .sp-icon-btn.active {
   color: #fff;
 }
@@ -670,9 +677,15 @@ button,
   pointer-events: none;
 }
 
-.vol-edge-btn:hover {
-  color: #fff;
-  transform: scale(1.1);
+@media (hover: hover) and (pointer: fine) {
+  .sp-icon-btn:hover {
+    color: #fff;
+    transform: scale(1.08);
+  }
+  .vol-edge-btn:hover {
+    color: #fff;
+    transform: scale(1.1);
+  }
 }
 
 .vol-edge-btn:active {
@@ -700,18 +713,17 @@ button,
   margin-left: -5.5px;
 }
 
-/* ====== THÔNG BÁO COPY EMAIL ====== */
 .copy-toast {
   position: fixed;
-  bottom: 98px;
+  bottom: max(96px, env(safe-area-inset-bottom, 96px));
   left: 50%;
   z-index: 30;
-  padding: 9px 18px;
+  padding: 8px 16px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(18, 18, 22, 0.88);
   color: #fff;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.2px;
   pointer-events: none;
@@ -727,13 +739,14 @@ button,
   transform: translate3d(-50%, 0, 0) scale(1);
 }
 
-/* ====== CỬA SỔ HẸP / TABLET (≤ 860px) ====== */
+/* ====== CỬA SỔ HẸP / TABLET / XOAY NGANG (≤ 860px) ====== */
 @media (max-width: 860px) {
   .profile-layout {
-    height: calc(100% - 122px);
+    height: calc(100dvh - 124px);
   }
 
   .spotify-bar {
+    height: auto;
     grid-template-areas:
       "left center right"
       "lyrics lyrics lyrics";
@@ -765,7 +778,7 @@ button,
   }
 }
 
-/* ====== ĐIỆN THOẠI (≤ 760px): MINI-PLAYER KIỂU iOS ====== */
+/* ====== ĐIỆN THOẠI (≤ 760px): TỐI ƯU CẢM ỨNG & DOCK DƯỚI ====== */
 @media (max-width: 760px) {
   #profile-screen {
     overflow-y: auto;
@@ -773,8 +786,8 @@ button,
 
   .profile-layout {
     height: auto;
-    min-height: 100%;
-    padding: 40px 22px 176px;
+    min-height: 100dvh;
+    padding: clamp(140px, 22vh, 200px) 20px 160px;
     justify-content: center;
     text-align: center;
   }
@@ -784,27 +797,28 @@ button,
   }
 
   .profile-name {
-    font-size: clamp(36px, 10vw, 52px);
+    font-size: clamp(34px, 10vw, 50px);
   }
 
   .profile-bio {
-    font-size: 16px;
+    font-size: 15px;
     margin-left: auto;
     margin-right: auto;
-    margin-bottom: 22px;
+    margin-bottom: 20px;
   }
 
   .social-links {
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
   }
 
   .spotify-bar {
     width: calc(100% - 20px);
-    bottom: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    height: auto;
     min-height: 0;
-    padding: 11px 14px 10px;
-    border-radius: 20px;
+    padding: 10px 14px 10px;
+    border-radius: 18px;
     grid-template-areas:
       "left controls"
       "progress progress"
@@ -818,9 +832,15 @@ button,
     grid-template-areas:
       "left controls"
       "progress progress"
-      ". mic";
+      "lyrics mic";
     grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 4px;
+    row-gap: 6px;
+  }
+
+  .spotify-bar.lyrics-off .sp-lyrics-wrap {
+    display: flex;
+    opacity: 0;
+    pointer-events: none;
   }
 
   .sp-center,
@@ -829,8 +849,8 @@ button,
   }
 
   .music-cover {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
     border-radius: 10px;
   }
 
@@ -861,15 +881,16 @@ button,
 
   .sp-lyrics-wrap {
     justify-content: flex-start;
-    padding: 4px 0 0;
+    padding: 2px 0 0;
     border-top: none;
+    height: 22px;
     max-height: 22px;
   }
 
   .sp-lyric-text {
-    font-size: 12.5px;
+    font-size: 12px;
     text-align: left;
-    color: rgba(255, 255, 255, 0.78);
+    color: rgba(255, 255, 255, 0.8);
   }
 
   .sp-icon-btn {
@@ -879,7 +900,43 @@ button,
   }
 
   .copy-toast {
-    bottom: 152px;
-    font-size: 12.5px;
+    bottom: 148px;
+    font-size: 12px;
+  }
+}
+
+/* ====== ĐIỆN THOẠI SIÊU NHỎ (≤ 380px, vd: iPhone SE 1/2) ====== */
+@media (max-width: 380px) {
+  .profile-layout {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .spotify-bar {
+    width: calc(100% - 12px);
+    padding: 8px 10px;
+  }
+  .song-title {
+    font-size: 13px;
+  }
+}
+
+/* ====== XOAY NGANG ĐIỆN THOẠI (Mobile Landscape: height ≤ 500px) ====== */
+@media (max-height: 500px) and (orientation: landscape) {
+  .profile-layout {
+    height: calc(100dvh - 72px);
+    padding: 14px 24px;
+  }
+  .profile-name {
+    font-size: 32px;
+    margin-bottom: 8px;
+  }
+  .profile-bio {
+    font-size: 13px;
+    margin-bottom: 12px;
+  }
+  .spotify-bar {
+    min-height: 58px;
+    bottom: 6px;
+    padding: 6px 14px;
   }
 }

@@ -1,1 +1,0 @@
-# duomindd.github.io
