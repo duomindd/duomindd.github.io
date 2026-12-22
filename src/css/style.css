@@ -5,44 +5,68 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
+:root {
+  color-scheme: dark;
+  --bg: #050505;
+  --panel: #090909;
+  --fg: #eeeeee;
+  --muted: #9a9a9a;
+  --dim: #555555;
+  --line: #333333;
+  --accent: #ffffff;
+  --mono: "Google Sans Code", "Cascadia Mono", "Consolas", monospace;
+
+  --social-size: 42px;
+  --btn-size: 32px;
+  --cover-size: 38px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --dock-reserve: 104px;
+}
+
+html,
+body {
   width: 100%;
   height: 100%;
   height: 100dvh;
-  background-color: #000;
-  color: #fff;
-  font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--mono);
+  -webkit-font-smoothing: antialiased;
   user-select: none;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  html, body {
-    cursor: url("../assets/pointer.cur"), auto;
-  }
-  #splash-screen,
-  a,
-  button,
-  .scrubber,
-  .ctrl-btn,
-  .vol-edge-btn,
-  .sp-icon-btn {
-    cursor: url("../assets/pointer.cur"), pointer;
-  }
+button,
+a,
+.scrubber {
+  cursor: pointer;
 }
 
-/* ====== MÀN HÌNH SPLASH ASCII HỐ ĐEN ====== */
+button,
+a {
+  font: inherit;
+}
+
+/* =========================
+   SPLASH SCREEN
+   ========================= */
 #splash-screen {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: #000;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 0.7s cubic-bezier(0.32, 0.72, 0, 1), visibility 0.7s ease;
-  will-change: opacity;
+  background: #000;
+  transition: opacity 0.4s ease, visibility 0.4s ease;
+}
+
+#splash-screen.releasing {
+  background: transparent;
+  pointer-events: none;
 }
 
 #splash-screen.fade-out {
@@ -59,452 +83,451 @@ html, body {
 
 #enter-hint {
   position: absolute;
-  bottom: max(28px, env(safe-area-inset-bottom, 28px));
-  font-family: "JetBrains Mono", "Consolas", monospace;
-  font-size: 14px;
-  letter-spacing: 2px;
-  color: rgba(255, 255, 255, 0.42);
-  animation: pulseHint 2.2s infinite ease-in-out;
+  bottom: max(28px, calc(var(--safe-bottom) + 16px));
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 1px;
+  text-transform: lowercase;
   pointer-events: none;
-  transition: opacity 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+  transition: opacity 0.25s ease;
 }
 
 #splash-screen.collapsing #enter-hint {
   opacity: 0;
 }
 
-@keyframes pulseHint {
-  0%, 100% { opacity: 0.22; }
-  50% { opacity: 0.78; }
-}
-
-/* ====== MÀN HÌNH PROFILE ====== */
+/* =========================
+   PROFILE SCREEN
+   ========================= */
 #profile-screen {
   position: relative;
   width: 100%;
   height: 100%;
   height: 100dvh;
   overflow: hidden;
-  scrollbar-width: none;
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-  transition:
-    opacity 0.9s cubic-bezier(0.32, 0.72, 0, 1),
-    transform 0.9s cubic-bezier(0.32, 0.72, 0, 1);
-  will-change: opacity, transform;
-}
-
-#profile-screen::-webkit-scrollbar {
-  display: none;
+  background: var(--bg);
+  transition: opacity 0.55s ease, transform 0.55s ease;
 }
 
 #profile-screen.hidden {
   opacity: 0;
-  transform: translate3d(0, 16px, 0) scale(0.96);
+  transform: translateY(10px);
   pointer-events: none;
+}
+
+#profile-screen.blur-enter {
+  filter: blur(8px);
+  opacity: 0;
+  transform: scale(1.012);
+  transition:
+    filter 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#profile-screen.blur-enter.reveal {
+  filter: blur(0);
+  opacity: 1;
+  transform: scale(1);
 }
 
 #bg-canvas {
   position: fixed;
   inset: 0;
+  z-index: 0;
   display: block;
   width: 100%;
   height: 100%;
-  z-index: 0;
+  opacity: 0.56;
   pointer-events: none;
 }
 
-/* ====== BỐ CỤC CHÍNH (FLUID VỚI MỌI ĐỘ PHÂN GIẢI) ====== */
+/* Desktop layout matching zyo.lol balance + bg.js container math */
 .profile-layout {
   position: relative;
   z-index: 5;
-  height: calc(100dvh - clamp(90px, 10vh, 108px));
   width: 100%;
-  max-width: 1440px;
+  max-width: 1480px;
+  height: 100dvh;
   margin: 0 auto;
-  padding: clamp(16px, 3vh, 48px) clamp(20px, 4.5vw, 64px);
+  padding:
+    calc(var(--safe-top) + 24px)
+    max(clamp(48px, 8vw, 128px), var(--safe-right) + 24px)
+    calc(var(--dock-reserve) + var(--safe-bottom))
+    max(clamp(48px, 8vw, 128px), var(--safe-left) + 24px);
   display: flex;
   align-items: center;
+  justify-content: flex-start;
+  transition: padding-bottom 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .left-col {
-  flex: 0 1 auto;
+  width: min(460px, 46%);
   min-width: 0;
-  max-width: 640px;
-  transition:
-    opacity 0.9s cubic-bezier(0.32, 0.72, 0, 1),
-    transform 0.9s cubic-bezier(0.32, 0.72, 0, 1);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  transition: opacity 0.55s ease, transform 0.55s ease;
+}
+
+.profile-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
 }
 
 #profile-screen.hidden .left-col {
   opacity: 0;
-  transform: translate3d(0, 20px, 0);
+  transform: translateY(10px);
 }
 
-.profile-name {
-  position: relative;
-  display: inline-block;
-  font-size: clamp(38px, 4.8vw, 76px);
-  font-weight: 700;
-  line-height: 1.04;
-  padding: 2px 1px;
-  margin: -2px -1px clamp(12px, 1.8vw, 22px) -1px;
-  text-shadow: 0 0 28px rgba(255, 255, 255, 0.5);
-  letter-spacing: -0.025em;
+/* =========================
+   ZYO.LOL-STYLE COMPACT CLOCK GROUP
+   (keeps full date format + smooth per-digit upward roll + luminous glow)
+   ========================= */
+.clock-block {
+  margin-bottom: 12px;
+  color: var(--fg);
 }
 
-/* ====== PIXEL TYPE EFFECT ====== */
-.pt-char {
-  display: inline-block;
-  line-height: 1.02;
-  color: #fff;
-  -webkit-text-stroke: 2px rgba(255, 255, 255, 0);
-  paint-order: stroke fill;
-  transition:
-    color 0.2s cubic-bezier(0.32, 0.72, 0, 1),
-    -webkit-text-stroke-color 0.2s cubic-bezier(0.32, 0.72, 0, 1),
-    text-shadow 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+.clock-date {
+  margin-bottom: 4px;
+  color: rgba(238, 238, 238, 0.85);
+  font-size: clamp(12px, 1.05vw, 15px);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.25;
 }
 
-.pt-char.pt-space {
-  width: 0.28em;
-}
-
-.pt-char.pt-active {
-  color: #08080a;
-  -webkit-text-stroke-color: rgba(255, 255, 255, 0.96);
-  text-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
-}
-
-.pt-box {
-  position: absolute;
-  top: 0;
-  left: 0;
-  border: 1px solid rgba(255, 255, 255, 0.58);
-  pointer-events: none;
-  z-index: 4;
-  opacity: 0;
-  transform-origin: center center;
-  will-change: transform, width, height, opacity;
-}
-
-.pt-label {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  font-family: "JetBrains Mono", "Consolas", monospace;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  color: rgba(255, 255, 255, 0.84);
-  text-shadow: none;
-}
-
-.pt-handle {
-  position: absolute;
-  width: 4.5px;
-  height: 4.5px;
-  background: #fff;
-}
-.pt-tl { top: -2.5px; left: -2.5px; }
-.pt-tr { top: -2.5px; right: -2.5px; }
-.pt-bl { bottom: -2.5px; left: -2.5px; }
-.pt-br { bottom: -2.5px; right: -2.5px; }
-
-.pt-px {
-  position: absolute;
-  width: 2.5px;
-  height: 2.5px;
-  background: rgba(255, 255, 255, 0.9);
-  animation: ptBlink 0.7s infinite alternate;
-}
-.pt-px-1 { top: -9px; left: 2px; }
-.pt-px-2 { top: 4px; left: -7px; opacity: 0.65; animation-delay: 0.2s; }
-.pt-px-3 { bottom: -7px; right: 4px; width: 5px; height: 3px; animation-delay: 0.35s; }
-
-@keyframes ptBlink {
-  0% { opacity: 0.35; transform: translate3d(0, 0, 0); }
-  100% { opacity: 1; transform: translate3d(0, -1px, 0); }
-}
-
-.profile-bio {
-  font-size: clamp(16px, 1.4vw, 22px);
-  line-height: 1.45;
-  color: rgba(255, 255, 255, 0.68);
-  margin-bottom: clamp(18px, 2.2vw, 28px);
-}
-
-/* ====== SOCIAL LOGOS ====== */
-.social-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: clamp(8px, 0.9vw, 14px);
-}
-
-.social-item {
-  position: relative;
-  width: 42px;
-  height: 42px;
-  border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.88);
-  text-decoration: none;
+/* drop-shadow on GPU layer keeps glow smooth and unclipped by digit slots */
+.clock-time {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.02em;
+  color: var(--accent);
+  font-size: clamp(68px, min(10.5vw, 17vh), 148px);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.28));
+  transform: translateZ(0);
+}
+
+.clock-digit-slot {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  width: 0.96ch;
+  height: 1.08em;
+  line-height: 1;
+}
+
+.clock-digit-char {
+  grid-area: 1 / 1;
+  display: block;
+  will-change: transform, opacity;
+}
+
+/* Pixel-perfect centered terminal square colon */
+.clock-colon {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.18em;
+  width: 0.34em;
+  height: 1.08em;
+  flex-shrink: 0;
+}
+
+.clock-colon::before,
+.clock-colon::after {
+  content: "";
+  display: block;
+  width: 0.13em;
+  height: 0.13em;
+  background: currentColor;
+}
+
+.profile-name {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--accent);
+  font-size: clamp(24px, 2.6vw, 38px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.3px;
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.16);
+}
+
+.profile-bio {
+  max-width: 420px;
+  margin-bottom: 18px;
+  color: var(--muted);
+  font-size: clamp(12px, 1vw, 14px);
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.social-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+/* =========================
+   UNIFIED SQUARE GLOW BUTTONS
+   (transform is driven solely by JS iPhone springs)
+   ========================= */
+.social-item,
+.ctrl-btn,
+.sp-icon-btn,
+.vol-edge-btn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: none;
+  line-height: 1;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  transform-origin: center center;
   will-change: transform;
-  transition: color 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+  transition:
+    color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.social-item {
+  width: var(--social-size);
+  height: var(--social-size);
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--fg);
+}
+
+.ctrl-btn,
+.sp-icon-btn,
+.vol-edge-btn {
+  width: var(--btn-size);
+  height: var(--btn-size);
+  min-width: var(--btn-size);
+}
+
+.ctrl-main {
+  color: var(--fg);
+}
+
+.sp-icon-btn.active {
+  color: var(--accent);
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.social-item:hover,
+.social-item:focus-visible,
+.ctrl-btn:hover,
+.ctrl-btn:focus-visible,
+.sp-icon-btn:hover,
+.sp-icon-btn:focus-visible,
+.sp-icon-btn.active:hover,
+.sp-icon-btn.active:focus-visible,
+.vol-edge-btn:hover,
+.vol-edge-btn:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #000;
+  box-shadow:
+    0 0 14px rgba(255, 255, 255, 0.58),
+    0 0 4px rgba(255, 255, 255, 0.85);
+  outline: none;
 }
 
 .social-item svg {
+  display: block;
+  width: 21px;
+  height: 21px;
   pointer-events: none;
-  filter: drop-shadow(0 0 0 rgba(255, 255, 255, 0));
-  transition: filter 0.35s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+.ctrl-btn svg,
+.sp-icon-btn svg,
+.vol-edge-btn svg {
+  display: block;
+  pointer-events: none;
+}
+
+.social-item::after {
+  content: attr(data-label);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  padding: 3px 6px;
+  transform: translate(-50%, 3px);
+  background: #050505;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Only show hover tooltip on real mouse devices (prevents stuck tooltip on touch) */
 @media (hover: hover) and (pointer: fine) {
-  .social-item:hover {
-    color: #fff;
-  }
-  .social-item:hover svg {
-    filter:
-      drop-shadow(0 0 8px rgba(255, 255, 255, 0.9))
-      drop-shadow(0 0 22px rgba(255, 255, 255, 0.5));
+  .social-item:hover::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
   }
 }
 
-/* ====== THANH NHẠC GỌN MỎNG (TỰ CO GIÃN THEO MÀN HÌNH) ====== */
+.social-item:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* =========================
+   MUSIC DOCK (PC expands wide for lyrics, shrinks snug when off)
+   ========================= */
 .spotify-bar {
   position: fixed;
   left: 50%;
-  bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  bottom: max(12px, calc(var(--safe-bottom) + 8px));
   z-index: 20;
-  width: calc(100% - clamp(20px, 3vw, 52px));
-  min-height: 68px;
-  padding: 8px clamp(12px, 1.8vw, 24px);
-  border-radius: 20px;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  width: calc(100% - 28px);
+  max-width: 1220px;
+  min-height: 78px;
+  padding: 10px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  background: rgba(7, 7, 7, 0.96);
   display: grid;
   grid-template-areas: "left center lyrics right";
-  grid-template-columns: minmax(140px, 0.95fr) minmax(200px, 1.15fr) minmax(140px, 1.05fr) auto;
+  grid-template-columns: 1fr 1.12fr 1.8fr 0.78fr;
   align-items: center;
-  gap: clamp(10px, 1.5vw, 22px);
-  transform: translate3d(-50%, 0, 0) scale(1);
-  will-change: transform, opacity;
+  column-gap: 0;
   transition:
-    opacity 0.9s cubic-bezier(0.32, 0.72, 0, 1),
-    transform 0.9s cubic-bezier(0.32, 0.72, 0, 1),
-    border-color 0.3s ease;
+    max-width 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    grid-template-columns 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.spotify-bar .hitbox {
+  position: relative;
+  min-width: 0;
 }
 
 .spotify-bar.lyrics-off {
-  grid-template-areas: "left center right";
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 1.35fr) minmax(0, 1fr);
+  max-width: 780px;
+  grid-template-columns: 1fr 1.2fr 0fr 1fr;
 }
 
-.spotify-bar.lyrics-off .sp-lyrics-wrap {
-  display: none;
+.spotify-bar.auto-compact {
+  width: calc(100% - 20px);
+  grid-template-columns: 1fr 1.1fr 1.55fr 0.85fr;
 }
 
-.spotify-bar.lyrics-off .sp-center {
-  max-width: 560px;
+.spotify-bar.auto-compact.lyrics-off {
+  max-width: 780px;
+  grid-template-columns: 1fr 1.2fr 0fr 1fr;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .spotify-bar:hover {
-    border-color: rgba(255, 255, 255, 0.24);
-  }
+.spotify-bar.reflowing {
+  transition: none;
 }
 
 #profile-screen.hidden .spotify-bar {
   opacity: 0;
-  transform: translate3d(-50%, 24px, 0) scale(0.95);
+  transform: translate(-50%, 8px);
 }
 
-/* 1. Trái: Cover + Tên bài + Sóng âm */
 .sp-left {
   grid-area: left;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   min-width: 0;
-  overflow: hidden;
 }
 
 .music-cover {
-  width: 44px;
-  height: 44px;
+  width: var(--cover-size);
+  height: var(--cover-size);
+  aspect-ratio: 1 / 1;
   flex-shrink: 0;
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.94);
   display: grid;
   place-items: center;
+  border: 1px solid var(--line);
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.music-cover::before {
+  content: "[~]";
 }
 
 .music-meta {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
 }
 
 .song-title {
-  position: relative;
-  width: 100%;
   overflow: hidden;
-  white-space: nowrap;
-  font-size: clamp(13px, 0.95vw, 15.5px);
+  color: var(--fg);
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.25;
-  color: #fff;
-  margin-bottom: 1px;
-}
-
-.song-title.is-scrolling {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0%,
-    #000 6%,
-    #000 92%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent 0%,
-    #000 6%,
-    #000 92%,
-    transparent 100%
-  );
-}
-
-.song-title-track {
-  display: inline-flex;
-  width: max-content;
-  will-change: transform;
-}
-
-.song-title-item {
-  display: inline-block;
+  line-height: 1.3;
   white-space: nowrap;
-}
-
-.song-title.is-scrolling .song-title-track {
-  animation: titleBillboard var(--marquee-dur, 10s) linear infinite;
-}
-
-@keyframes titleBillboard {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-50%, 0, 0); }
-}
-
-.song-status {
-  font-size: 11.5px;
-  line-height: 1.25;
-  color: rgba(255, 255, 255, 0.56);
-  white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.music-waveform {
-  display: flex;
-  align-items: center;
-  gap: 2.5px;
-  height: 16px;
-  flex-shrink: 0;
-  margin-left: 3px;
+.song-status {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.music-waveform span {
-  display: block;
-  width: 2px;
-  height: 15px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.85);
-  transform-origin: center center;
-  transform: scaleY(0.22);
-  opacity: 0.42;
-  will-change: transform, opacity;
-}
-
-/* 2. Giữa: Controls + Progress */
 .sp-center {
   grid-area: center;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  width: 100%;
-  max-width: 480px;
-  justify-self: center;
-  min-width: 0;
-  will-change: transform;
+  gap: 4px;
 }
 
 .music-controls {
-  grid-area: controls;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-}
-
-.ctrl-btn {
-  border-radius: 50%;
-  border: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    transform 0.25s cubic-bezier(0.32, 0.72, 0, 1),
-    background 0.2s ease,
-    color 0.2s ease;
-}
-
-.ctrl-btn svg {
-  pointer-events: none;
-}
-
-.ctrl-btn.ctrl-side {
-  width: 28px;
-  height: 28px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.74);
-}
-
-.ctrl-btn.ctrl-main {
-  width: 32px;
-  height: 32px;
-  background: #fff;
-  color: #000;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .ctrl-btn.ctrl-side:hover {
-    color: #fff;
-    transform: scale(1.08);
-  }
-  .ctrl-btn.ctrl-main:hover {
-    transform: scale(1.07);
-    background: #f2f2f2;
-  }
-}
-
-.ctrl-btn.ctrl-side:active {
-  transform: scale(0.9);
-}
-
-.ctrl-btn.ctrl-main:active {
-  transform: scale(0.92);
+  gap: 8px;
 }
 
 .sp-progress-row {
-  grid-area: progress;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -512,46 +535,48 @@ html, body {
 }
 
 .sp-time {
-  font-size: 11px;
+  min-width: 30px;
+  color: var(--muted);
+  font-size: 10px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.6);
-  min-width: 28px;
 }
 
-.sp-time:first-child { text-align: right; }
-.sp-time:last-child { text-align: left; }
+#current-time {
+  text-align: left;
+}
 
+#duration-time {
+  text-align: right;
+}
+
+/* Smooth GPU scrubber & square spring dot */
 .scrubber {
   position: relative;
   flex: 1 1 auto;
-  width: 100%;
-  height: 18px;
+  height: 16px;
   display: flex;
   align-items: center;
   touch-action: none;
 }
 
+.scrubber:focus-visible {
+  outline: 1px dashed var(--muted);
+  outline-offset: 2px;
+}
+
 .scrubber-track {
   position: relative;
   width: 100%;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
+  height: 2px;
   overflow: hidden;
-  transition: height 0.24s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.scrubber:hover .scrubber-track,
-.scrubber.dragging .scrubber-track {
-  height: 8px;
+  background: var(--dim);
 }
 
 .scrubber-fill {
   width: 100%;
   height: 100%;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.96);
+  background: var(--accent);
   transform-origin: left center;
   transform: scaleX(0);
   will-change: transform;
@@ -561,286 +586,323 @@ html, body {
   position: absolute;
   top: 50%;
   left: 0;
-  width: 11px;
-  height: 11px;
-  margin-left: -5.5px;
-  border-radius: 999px;
-  background: #fff;
-  pointer-events: none;
-  transform: translate3d(0, -50%, 0) scale(1);
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 0;
+  background: var(--accent);
+  transform: translate3d(0, -50%, 0);
   will-change: transform;
+  pointer-events: none;
 }
 
-/* 3. Giữa-phải: Lời bài hát */
+/* Full 4-sided dashed box around lyrics + smooth transitions */
 .sp-lyrics-wrap {
   grid-area: lyrics;
   width: 100%;
   min-width: 0;
-  min-height: 20px;
-  padding: 0 8px;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  padding-inline: 10px;
   opacity: 1;
+  transform: translate3d(0, 0, 0);
   transition:
-    opacity 0.28s cubic-bezier(0.32, 0.72, 0, 1),
-    transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+    padding-inline 0.44s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.sp-lyrics-wrap.is-hidden {
+.spotify-bar.lyrics-off .sp-lyrics-wrap {
+  padding-inline: 0;
   opacity: 0;
-  transform: translate3d(0, 4px, 0);
+  transform: translate3d(10px, 0, 0);
   pointer-events: none;
 }
 
-.sp-lyric-text {
-  font-size: clamp(12px, 0.9vw, 14px);
-  font-weight: 500;
-  line-height: 1.32;
-  color: rgba(255, 255, 255, 0.88);
-  text-align: center;
-  text-wrap: balance;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
+.sp-lyrics-inner {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
+}
+
+.sp-lyric-box {
+  width: 100%;
+  padding: 5px 12px;
+  border: 1px dashed var(--dim);
+  background: rgba(255, 255, 255, 0.015);
+  transition:
+    border-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.spotify-bar.lyrics-off .sp-lyric-box {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 0;
+}
+
+/* Absolute-stacked stage so old & new lines ALWAYS overlap cleanly */
+.sp-lyric-stage {
+  position: relative;
+  width: 100%;
+  height: 2.9em;
+  overflow: hidden;
+}
+
+.sp-lyric-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  color: var(--muted);
+  font-size: clamp(10px, 0.78vw, 12px);
+  line-height: 1.45;
+  text-align: center;
   will-change: transform, opacity;
 }
 
-/* 4. Phải: Mic + Loa + Volume */
+.sp-lyric-line {
+  display: -webkit-box;
+  width: 100%;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
 .sp-right {
   grid-area: right;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 7px;
+  gap: 8px;
 }
 
-.sp-icon-btn {
-  grid-area: mic;
-  position: relative;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.62);
-  display: inline-flex;
+.lyrics-toggle-box,
+.volume-box {
+  display: flex;
   align-items: center;
   justify-content: center;
-  transition:
-    color 0.2s ease,
-    transform 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+  gap: 6px;
+  min-width: 0;
 }
 
-.sp-icon-btn svg {
-  pointer-events: none;
+.lyrics-toggle-box {
+  flex: 0 0 var(--btn-size);
 }
 
-.sp-icon-btn.active {
-  color: #fff;
-}
-
-.sp-icon-btn.active::after {
-  content: "";
-  position: absolute;
-  bottom: 1px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 3.5px;
-  height: 3.5px;
-  border-radius: 50%;
-  background: #fff;
-}
-
-.vol-edge-btn {
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.78);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    color 0.2s ease,
-    transform 0.25s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.vol-edge-btn svg {
-  width: 18px;
-  height: 18px;
-  pointer-events: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .sp-icon-btn:hover {
-    color: #fff;
-    transform: scale(1.08);
-  }
-  .vol-edge-btn:hover {
-    color: #fff;
-    transform: scale(1.1);
-  }
-}
-
-.vol-edge-btn:active {
-  transform: scale(0.88);
+.volume-box {
+  flex: 0 0 auto;
 }
 
 .vol-scrubber {
-  flex: 0 0 clamp(72px, 6.8vw, 128px);
-  width: clamp(72px, 6.8vw, 128px);
+  flex: 0 0 74px;
+  width: 74px;
 }
 
-.vol-scrubber .scrubber-track {
-  height: 5px;
-  border-radius: 999px;
+.spotify-bar.auto-compact .vol-scrubber {
+  flex-basis: 64px;
+  width: 64px;
 }
 
-.vol-scrubber:hover .scrubber-track,
-.vol-scrubber.dragging .scrubber-track {
-  height: 8px;
-}
-
-.vol-scrubber .scrubber-thumb {
-  width: 11px;
-  height: 11px;
-  margin-left: -5.5px;
-}
-
+/* Copy toast (no $ prefix) */
 .copy-toast {
   position: fixed;
-  bottom: max(96px, env(safe-area-inset-bottom, 96px));
+  bottom: calc(var(--dock-reserve) + var(--safe-bottom) + 12px);
   left: 50%;
   z-index: 30;
-  padding: 8px 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(18, 18, 22, 0.88);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.2px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  background: #050505;
+  color: var(--accent);
+  font-size: 11px;
   pointer-events: none;
   opacity: 0;
-  transform: translate3d(-50%, 14px, 0) scale(0.92);
+  transform: translate(-50%, 6px);
   transition:
-    opacity 0.32s cubic-bezier(0.32, 0.72, 0, 1),
-    transform 0.42s cubic-bezier(0.22, 1.2, 0.36, 1);
+    bottom 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .copy-toast.show {
   opacity: 1;
-  transform: translate3d(-50%, 0, 0) scale(1);
+  transform: translate(-50%, 0);
 }
 
-/* ====== CỬA SỔ HẸP / TABLET / XOAY NGANG (≤ 860px) ====== */
-@media (max-width: 860px) {
-  .profile-layout {
-    height: calc(100dvh - 124px);
-  }
-
-  .spotify-bar {
-    height: auto;
-    grid-template-areas:
-      "left center right"
-      "lyrics lyrics lyrics";
-    grid-template-columns: minmax(0, 1fr) minmax(200px, 1.2fr) auto;
-    row-gap: 7px;
-    padding: 10px 16px 9px;
-  }
-
-  .spotify-bar.lyrics-off {
-    grid-template-areas: "left center right";
-    grid-template-columns: minmax(0, 1fr) minmax(200px, 1.25fr) minmax(0, 1fr);
-    row-gap: 0;
-  }
-
-  .sp-lyrics-wrap {
-    padding: 6px 0 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    max-height: 28px;
-  }
-
-  .sp-lyric-text {
-    display: block;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .copy-toast {
-    bottom: 132px;
-  }
-}
-
-/* ====== ĐIỆN THOẠI (≤ 760px): TỐI ƯU CẢM ỨNG & DOCK DƯỚI ====== */
-@media (max-width: 760px) {
-  #profile-screen {
-    overflow-y: auto;
+/* =========================
+   STACKED PORTRAIT LAYOUT (phones & portrait tablets)
+   Matches bg.js media query exactly.
+   ========================= */
+@media (max-width: 860px), (max-aspect-ratio: 105/100) and (min-height: 501px) {
+  #bg-canvas {
+    opacity: 0.36;
   }
 
   .profile-layout {
-    height: auto;
-    min-height: 100dvh;
-    padding: clamp(140px, 22vh, 200px) 20px 160px;
+    max-width: 640px;
+    padding:
+      calc(var(--safe-top) + 24px)
+      max(24px, var(--safe-right) + 18px)
+      calc(var(--dock-reserve) + var(--safe-bottom) + 12px)
+      max(24px, var(--safe-left) + 18px);
+    flex-direction: column;
+    align-items: center;
     justify-content: center;
-    text-align: center;
   }
 
   .left-col {
     width: 100%;
+    height: auto;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .clock-block {
+    margin-bottom: 10px;
+  }
+
+  .clock-date {
+    margin-bottom: 4px;
+    font-size: clamp(11px, 3vw, 13px);
+  }
+
+  .clock-time {
+    font-size: clamp(58px, min(19vw, 13vh), 104px);
+  }
+
+  .profile-info {
+    align-items: center;
+    text-align: center;
   }
 
   .profile-name {
-    font-size: clamp(34px, 10vw, 50px);
+    font-size: clamp(24px, 6.2vw, 36px);
+    margin-bottom: 8px;
   }
 
   .profile-bio {
-    font-size: 15px;
-    margin-left: auto;
-    margin-right: auto;
-    margin-bottom: 20px;
+    max-width: 390px;
+    margin-bottom: 16px;
+    font-size: clamp(12px, 3.2vw, 14px);
+    line-height: 1.6;
   }
 
   .social-links {
     justify-content: center;
-    gap: 8px;
+    gap: 10px;
   }
 
-  .spotify-bar {
+  /* Tablet dock: fixed width + full-width vertical accordion */
+  .spotify-bar,
+  .spotify-bar.lyrics-off,
+  .spotify-bar.auto-compact,
+  .spotify-bar.auto-compact.lyrics-off {
+    max-width: 720px;
     width: calc(100% - 20px);
-    bottom: max(10px, env(safe-area-inset-bottom, 10px));
-    height: auto;
-    min-height: 0;
-    padding: 10px 14px 10px;
-    border-radius: 18px;
     grid-template-areas:
-      "left controls"
-      "progress progress"
-      "lyrics mic";
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 10px;
-    row-gap: 6px;
+      "left center right"
+      "lyrics lyrics lyrics";
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 1.15fr) auto;
+    grid-template-rows: auto auto;
+    row-gap: 8px;
+    column-gap: 12px;
+    transition:
+      opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .spotify-bar.lyrics-off {
-    grid-template-areas:
-      "left controls"
-      "progress progress"
-      "lyrics mic";
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 6px;
+  .sp-center {
+    padding-inline: 0;
+  }
+
+  .sp-lyrics-wrap {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr;
+    justify-content: stretch;
+    justify-items: stretch;
+    align-items: stretch;
+    padding: 0;
+    margin-top: 0;
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      margin-top 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .spotify-bar.lyrics-off .sp-lyrics-wrap {
-    display: flex;
+    grid-template-rows: 0fr;
+    margin-top: -8px;
+    padding: 0;
     opacity: 0;
+    transform: translate3d(0, -6px, 0);
     pointer-events: none;
+  }
+
+  .sp-lyrics-inner {
+    width: 100%;
+    padding-top: 4px;
+    transition: padding-top 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .spotify-bar.lyrics-off .sp-lyrics-inner {
+    padding-top: 0;
+  }
+
+  .sp-lyric-box {
+    width: 100%;
+    padding: 6px 12px;
+  }
+
+  .spotify-bar.lyrics-off .sp-lyric-box {
+    padding-block: 0;
+  }
+
+  .sp-lyric-text {
+    font-size: clamp(9px, 1.4vw, 11px);
+  }
+}
+
+/* =========================
+   COMPACT PHONE DOCK
+   ========================= */
+@media (max-width: 760px) {
+  :root {
+    --btn-size: 32px;
+    --cover-size: 34px;
+  }
+
+  .spotify-bar,
+  .spotify-bar.lyrics-off,
+  .spotify-bar.auto-compact,
+  .spotify-bar.auto-compact.lyrics-off {
+    max-width: none;
+    width: calc(100% - 16px);
+    bottom: max(8px, calc(var(--safe-bottom) + 6px));
+    grid-template-areas:
+      "left controls"
+      "progress progress"
+      "lyric-toggle volume"
+      "lyrics lyrics";
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto auto;
+    gap: 6px 10px;
+    padding: 10px;
   }
 
   .sp-center,
@@ -848,95 +910,206 @@ html, body {
     display: contents;
   }
 
-  .music-cover {
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-  }
-
-  .music-waveform,
-  #mute-btn,
-  #vol-scrubber {
-    display: none;
-  }
-
   .music-controls {
+    grid-area: controls;
     gap: 6px;
-    justify-self: end;
-  }
-
-  .ctrl-btn.ctrl-side {
-    width: 28px;
-    height: 28px;
-  }
-
-  .ctrl-btn.ctrl-main {
-    width: 34px;
-    height: 34px;
   }
 
   .sp-progress-row {
-    gap: 8px;
+    grid-area: progress;
+  }
+
+  .lyrics-toggle-box {
+    grid-area: lyric-toggle;
+    justify-self: start;
+  }
+
+  .volume-box {
+    grid-area: volume;
+    justify-self: end;
   }
 
   .sp-lyrics-wrap {
-    justify-content: flex-start;
-    padding: 2px 0 0;
-    border-top: none;
-    height: 22px;
-    max-height: 22px;
+    grid-area: lyrics;
+  }
+
+  .spotify-bar.lyrics-off .sp-lyrics-wrap {
+    margin-top: -6px;
+  }
+
+  .sp-lyrics-inner {
+    padding-top: 2px;
   }
 
   .sp-lyric-text {
-    font-size: 12px;
-    text-align: left;
-    color: rgba(255, 255, 255, 0.8);
+    font-size: clamp(9px, 2.6vw, 11px);
   }
 
-  .sp-icon-btn {
-    justify-self: end;
-    width: 26px;
-    height: 26px;
-  }
-
-  .copy-toast {
-    bottom: 148px;
-    font-size: 12px;
-  }
-}
-
-/* ====== ĐIỆN THOẠI SIÊU NHỎ (≤ 380px, vd: iPhone SE 1/2) ====== */
-@media (max-width: 380px) {
-  .profile-layout {
-    padding-left: 14px;
-    padding-right: 14px;
-  }
-  .spotify-bar {
-    width: calc(100% - 12px);
-    padding: 8px 10px;
-  }
   .song-title {
-    font-size: 13px;
+    font-size: 11px;
+  }
+
+  .vol-scrubber {
+    flex-basis: 64px;
+    width: 64px;
+  }
+
+  .spotify-bar.compact-mobile .vol-scrubber {
+    flex-basis: 48px;
+    width: 48px;
   }
 }
 
-/* ====== XOAY NGANG ĐIỆN THOẠI (Mobile Landscape: height ≤ 500px) ====== */
+/* =========================
+   SHORT LANDSCAPE PHONES
+   ========================= */
 @media (max-height: 500px) and (orientation: landscape) {
-  .profile-layout {
-    height: calc(100dvh - 72px);
-    padding: 14px 24px;
+  :root {
+    --btn-size: 30px;
+    --social-size: 36px;
+    --cover-size: 32px;
   }
-  .profile-name {
-    font-size: 32px;
+
+  #bg-canvas {
+    opacity: 0.56;
+  }
+
+  .profile-layout {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    max-width: 1280px;
+    padding:
+      calc(var(--safe-top) + 12px)
+      max(28px, var(--safe-right) + 20px)
+      calc(var(--dock-reserve) + var(--safe-bottom))
+      max(28px, var(--safe-left) + 20px);
+  }
+
+  .left-col {
+    width: min(420px, 46%);
+    height: auto;
+    align-items: flex-start;
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .profile-info {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .clock-block {
     margin-bottom: 8px;
   }
-  .profile-bio {
-    font-size: 13px;
-    margin-bottom: 12px;
+
+  .clock-date {
+    margin-bottom: 4px;
+    font-size: 11px;
   }
+
+  .clock-time {
+    font-size: clamp(48px, 14vh, 72px);
+  }
+
+  .profile-name {
+    font-size: 24px;
+    margin-bottom: 6px;
+  }
+
+  .profile-bio {
+    font-size: 12px;
+    margin-bottom: 12px;
+    line-height: 1.5;
+  }
+
+  .social-links {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .social-item svg {
+    width: 18px;
+    height: 18px;
+  }
+
   .spotify-bar {
-    min-height: 58px;
-    bottom: 6px;
-    padding: 6px 14px;
+    max-width: 960px;
+    width: calc(100% - 20px);
+    min-height: 62px;
+    padding: 8px 12px;
+    bottom: max(6px, calc(var(--safe-bottom) + 4px));
+    grid-template-areas: "left center lyrics right";
+    grid-template-columns: 1fr 1.12fr 0.96fr 0.72fr;
+    grid-template-rows: auto;
+    column-gap: 0;
+    row-gap: 0;
+    transition:
+      grid-template-columns 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .spotify-bar.lyrics-off,
+  .spotify-bar.auto-compact.lyrics-off {
+    max-width: 960px;
+    grid-template-columns: 1fr 1.18fr 0fr 1fr;
+  }
+
+  .sp-center,
+  .sp-right {
+    display: flex;
+  }
+
+  .sp-center {
+    padding-inline: 10px;
+  }
+
+  .sp-lyrics-wrap {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    grid-template-columns: none;
+    grid-template-rows: none;
+    padding-inline: 8px;
+    margin-top: 0;
+    transform: translate3d(0, 0, 0);
+    transition:
+      opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+      padding-inline 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .spotify-bar.lyrics-off .sp-lyrics-wrap {
+    margin-top: 0;
+    padding-inline: 0;
+    transform: translate3d(10px, 0, 0);
+  }
+
+  .sp-lyrics-inner {
+    padding-top: 0;
+  }
+
+  .sp-lyric-box {
+    padding: 4px 8px;
+  }
+
+  .spotify-bar.lyrics-off .sp-lyric-box {
+    padding-inline: 0;
+  }
+}
+
+/* =========================
+   REDUCED MOTION ACCESSIBILITY
+   ========================= */
+@media (prefers-reduced-motion: reduce) {
+  .profile-layout,
+  .spotify-bar,
+  .sp-lyrics-wrap,
+  .sp-lyrics-inner,
+  .sp-lyric-box,
+  .copy-toast {
+    transition-duration: 0.01ms !important;
   }
 }

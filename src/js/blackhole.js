@@ -1,36 +1,48 @@
 export function startBlackholeAnimation(canvas) {
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const ctx = canvas.getContext('2d', { alpha: true });
 
   const CHARS = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
   const CHAR_LEN = CHARS.length;
-  const DUST_CHARS = ['.', ',', ':', "'", '`', '*', '-'];
+  const MATRIX_CHARS = "0123456789ABCDEFabcdef.:,;!?@#$%&*+-=<>~^|/\\[]{}";
+  const MATRIX_LEN = MATRIX_CHARS.length;
 
   const PALETTE = new Array(256);
   for (let i = 0; i < 256; i++) {
     const t = i / 255;
-    const v = Math.round(42 + 213 * Math.pow(t, 0.92));
+    const v = Math.round(14 + 215 * Math.pow(t, 0.9));
     PALETTE[i] = `rgb(${v},${v},${v})`;
   }
 
   const ROLL = 0.35;
   const PITCH = 0.16;
+  const cosP = Math.cos(PITCH);
+  const sinP = Math.sin(PITCH);
+  const cosR = Math.cos(ROLL);
+  const sinR = Math.sin(ROLL);
+
   const CAM_DIST = 5.2;
   const FOCAL = 2.4;
   const RS = 0.35;
   const CAPTURE_R = 0.49;
   const DISK_INNER = 0.90;
   const DISK_OUTER = 2.38;
+  const camY = CAM_DIST * sinP;
+  const camZ = -CAM_DIST * cosP;
 
-  const FORM_DURATION = 3.4;
-  const SHATTER_DURATION = 1.75;
+  const FORM_DURATION = 3.2;
+  const REVEAL_AT = 0.85;
+  const BG_FADE_START = 0.78;
+  const BG_FADE_END = 1.65;
+  const SHATTER_MAX_DURATION = 4.2;
 
   let width = 0;
   let height = 0;
   let cellW = 8;
   let cellH = 14;
+  let fontSpec = '13px "Google Sans Code", "Consolas", monospace';
   let gridPoints = [];
-  let lastFramePoints = [];
   let shards = [];
+  let lastFramePoints = [];
   let rafId = null;
   let running = true;
 
@@ -38,19 +50,26 @@ export function startBlackholeAnimation(canvas) {
   let elapsed = 0;
   let diskSpin = 0;
   let shatterTime = 0;
-  let onShatterDone = null;
+  let onReveal = null;
+  let onComplete = null;
+  let profileStarted = false;
+  let completed = false;
   let lastTimestamp = performance.now();
+  let orientationTimer = null;
 
   function easeOutCubic(t) {
     return 1 - Math.pow(1 - t, 3);
   }
 
-  function hash1(n) {
-    const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-    return s - Math.floor(s);
+  function smoothstep(edge0, edge1, x) {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
   }
 
   function buildGrid() {
+    // Do not wipe canvas or remap coordinates mid-shatter (mobile address bar safe)
+    if (state === 'shattering') return;
+
     const rawDpr = window.devicePixelRatio || 1;
     const dpr = Math.min(rawDpr, 1.75);
 
@@ -61,12 +80,13 @@ export function startBlackholeAnimation(canvas) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const isMobile = width <= 640;
-    cellW = isMobile ? 5.5 : 8;
-    cellH = isMobile ? 10 : 14;
+    cellW = isMobile ? 6 : 8;
+    cellH = isMobile ? 10.5 : 14;
 
-    ctx.font = isMobile
-      ? '9.5px "JetBrains Mono", "Consolas", monospace'
-      : '13px "JetBrains Mono", "Consolas", monospace';
+    fontSpec = isMobile
+      ? '9.5px "Google Sans Code", "Consolas", monospace'
+      : '13px "Google Sans Code", "Consolas", monospace';
+    ctx.font = fontSpec;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -83,73 +103,75 @@ export function startBlackholeAnimation(canvas) {
         const ny = (py - height * 0.5) / radiusPx;
         const screenR = Math.sqrt(nx * nx + ny * ny);
         if (screenR > 1.25) continue;
-
         gridPoints.push({ px, py, nx, ny, screenR });
       }
     }
   }
 
+  function handleOrientation() {
+    clearTimeout(orientationTimer);
+    orientationTimer = setTimeout(buildGrid, 100);
+  }
+
   function buildShatterShards() {
     const cx = width * 0.5;
     const cy = height * 0.5;
-    const maxDim = Math.max(width, height);
-    const SECTOR_COUNT = 16;
+    const maxReach = Math.hypot(cx, cy);
+    const total = lastFramePoints.length;
+    const maxLongTrails = width <= 640 ? 220 : 420;
+    const trailStride = total > 0 ? Math.max(1, Math.floor(total / maxLongTrails)) : 1;
 
-    const sectorMeta = Array.from({ length: SECTOR_COUNT }, (_, s) => ({
-      delay: hash1(s + 1) * 0.16,
-      speedMul: 0.72 + hash1(s + 19) * 0.95,
-      angBias: (hash1(s + 37) - 0.5) * 0.28,
-      driftY: (hash1(s + 53) - 0.3) * 75
-    }));
-
-    shards = [];
-    for (let i = 0; i < lastFramePoints.length; i++) {
+    shards = new Array(total);
+    for (let i = 0; i < total; i++) {
       const fp = lastFramePoints[i];
       const dx = fp.px - cx;
       const dy = fp.py - cy;
       const dist = Math.hypot(dx, dy) || 1;
-      const normDist = dist / (maxDim * 0.35);
 
-      const baseAng = Math.atan2(dy, dx);
-      const sectorIdx = Math.floor(((baseAng + Math.PI) / (Math.PI * 2)) * SECTOR_COUNT) % SECTOR_COUNT;
-      const sm = sectorMeta[sectorIdx];
+      const baseAngle = dist < 18
+        ? Math.random() * Math.PI * 2
+        : Math.atan2(dy, dx);
+      const scatterAngle = baseAngle + (Math.random() - 0.5) * 0.85;
+      const burstDrag = 3.2 + Math.random() * 1.1;
+      const targetTravel = maxReach * (0.18 + Math.random() * 1.02);
+      const burstSpeed = targetTravel * burstDrag;
 
-      const ang = baseAng + sm.angBias + (Math.random() - 0.5) * 0.22;
-      const speed = (150 + Math.random() * 260) * sm.speedMul * (0.65 + normDist * 0.55);
+      const swirl = (Math.random() - 0.5) * 180;
+      const tx = -Math.sin(scatterAngle) * swirl;
+      const ty = Math.cos(scatterAngle) * swirl;
 
-      const tangentVx = (-dy / dist) * (50 + Math.random() * 55);
-      const tangentVy = (dx / dist) * (50 + Math.random() * 55);
+      const isLongTrail = (i % trailStride === 0);
+      const trailLen = isLongTrail
+        ? 4 + ((Math.random() * 3) | 0)
+        : (Math.random() < 0.25 ? 2 : 0);
 
-      shards.push({
+      shards[i] = {
         x: fp.px,
         y: fp.py,
-        vx: Math.cos(ang) * speed + tangentVx,
-        vy: Math.sin(ang) * speed + tangentVy + sm.driftY,
-        ch: fp.ch,
-        dustCh: DUST_CHARS[(Math.random() * DUST_CHARS.length) | 0],
+        vx: Math.cos(scatterAngle) * burstSpeed + tx,
+        vy: Math.sin(scatterAngle) * burstSpeed + ty,
+        burstDrag,
+        originCh: fp.ch,
         color: fp.color,
-        baseAlpha: Math.max(0.25, fp.alpha),
-        delay: sm.delay + Math.min(0.14, normDist * 0.08) + Math.random() * 0.06,
-        maxLife: 0.78 + Math.random() * 0.72,
-        gravity: 35 + Math.random() * 90,
-        drag: 1.4 + Math.random() * 1.1,
-        mutateAt: 0.32 + Math.random() * 0.38,
-        flickerPhase: Math.random() * Math.PI * 2
-      });
+        baseAlpha: Math.max(0.35, fp.alpha),
+        fallStart: 0.42 + Math.random() * 0.34,
+        fallSpeed: 62 + Math.random() * 120,
+        mutateRate: 4.5 + Math.random() * 7.5,
+        mutateSeed: Math.floor(Math.random() * MATRIX_LEN),
+        maxLife: 2.35 + Math.random() * 1.75,
+        trailLen,
+        gridBias: 0.55 + Math.random() * 0.45
+      };
     }
   }
 
   function renderBlackhole(scale, globalFade, drawToCanvas = true) {
-    const cosP = Math.cos(PITCH);
-    const sinP = Math.sin(PITCH);
-    const cosR = Math.cos(ROLL);
-    const sinR = Math.sin(ROLL);
-
-    const camX = 0;
-    const camY = CAM_DIST * sinP;
-    const camZ = -CAM_DIST * cosP;
     const invScale = 1 / scale;
+    let lastColor = '';
 
+    ctx.font = fontSpec;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     lastFramePoints = [];
 
     for (let i = 0; i < gridPoints.length; i++) {
@@ -177,7 +199,7 @@ export function startBlackholeAnimation(canvas) {
       let vy = ry2;
       let vz = rz2;
 
-      let px = camX;
+      let px = 0;
       let py = camY;
       let pz = camZ;
 
@@ -189,7 +211,7 @@ export function startBlackholeAnimation(canvas) {
       let lum = 0;
       let captured = false;
 
-      for (let step = 0; step < 60; step++) {
+      for (let step = 0; step < 56; step++) {
         const r2 = px * px + py * py + pz * pz;
         const r = Math.sqrt(r2);
 
@@ -268,8 +290,10 @@ export function startBlackholeAnimation(canvas) {
       const color = PALETTE[colorIdx];
 
       if (drawToCanvas) {
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = color;
+        if (color !== lastColor) {
+          ctx.fillStyle = color;
+          lastColor = color;
+        }
         ctx.fillText(ch, pt.px, pt.py);
       }
 
@@ -279,66 +303,104 @@ export function startBlackholeAnimation(canvas) {
 
   function renderShatter(dt) {
     shatterTime += dt;
-    const cx = width * 0.5;
-    const cy = height * 0.5;
 
-    if (shatterTime < 0.48) {
-      const rp = shatterTime / 0.48;
-      const ringR = Math.min(width, height) * (0.06 + easeOutCubic(rp) * 0.52);
-      const ringAlpha = (1 - rp) * 0.55;
-      ctx.save();
-      ctx.globalAlpha = ringAlpha;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(0.5, 2.2 * (1 - rp));
-      ctx.beginPath();
-      ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+    const bgAlpha = 1 - smoothstep(BG_FADE_START, BG_FADE_END, shatterTime);
+    ctx.clearRect(0, 0, width, height);
+    if (bgAlpha > 0.005) {
+      ctx.globalAlpha = bgAlpha;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, width, height);
     }
 
+    if (!profileStarted && shatterTime >= REVEAL_AT) {
+      profileStarted = true;
+      if (onReveal) onReveal();
+    }
+
+    ctx.font = fontSpec;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let lastColor = '';
     let aliveCount = 0;
 
     for (let i = 0; i < shards.length; i++) {
       const sh = shards[i];
-      const localT = shatterTime - sh.delay;
+      if (shatterTime >= sh.maxLife) continue;
 
-      if (localT < 0) {
-        aliveCount++;
-        const jitterX = (Math.random() - 0.5) * 3.5;
-        const jitterY = (Math.random() - 0.5) * 3.5;
-        ctx.globalAlpha = sh.baseAlpha;
-        ctx.fillStyle = sh.color;
-        ctx.fillText(sh.ch, sh.x + jitterX, sh.y + jitterY);
-        continue;
+      const burstDamp = Math.exp(-sh.burstDrag * dt);
+      const fallBlend = smoothstep(sh.fallStart, sh.fallStart + 0.42, shatterTime);
+
+      if (fallBlend < 1) {
+        sh.vx *= burstDamp;
+        sh.vy *= burstDamp;
       }
 
-      if (localT >= sh.maxLife) continue;
-      aliveCount++;
+      if (fallBlend > 0) {
+        sh.vx *= Math.exp(-6.5 * fallBlend * dt);
+        sh.vy += (sh.fallSpeed - sh.vy) * Math.min(1, (2.8 + 3.2 * fallBlend) * dt);
 
-      const damping = Math.exp(-sh.drag * dt);
-      sh.vx *= damping;
-      sh.vy = sh.vy * damping + sh.gravity * dt;
+        const snappedCol = Math.round((sh.x - cellW * 0.5) / cellW) * cellW + cellW * 0.5;
+        sh.x += (snappedCol - sh.x) * Math.min(1, fallBlend * sh.gridBias * 3.5 * dt);
+      }
+
       sh.x += sh.vx * dt;
       sh.y += sh.vy * dt;
 
-      const p = localT / sh.maxLife;
-      const flicker = 0.8 + 0.2 * Math.sin(shatterTime * 22 + sh.flickerPhase);
-      const alpha = Math.max(0, Math.pow(1 - p, 1.45) * sh.baseAlpha * flicker);
+      if (sh.y - sh.trailLen * cellH > height + 20) continue;
+
+      const lifeP = shatterTime / sh.maxLife;
+      const fadeIn = lifeP < 0.72 ? 1 : Math.pow(Math.max(0, 1 - (lifeP - 0.72) / 0.28), 1.35);
+      const alpha = sh.baseAlpha * fadeIn;
       if (alpha < 0.02) continue;
 
-      const ch = p > sh.mutateAt ? sh.dustCh : sh.ch;
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = sh.color;
-      ctx.fillText(ch, sh.x, sh.y);
+      aliveCount++;
+
+      const isMatrixMode = shatterTime >= sh.fallStart - 0.08;
+      const tick = Math.floor(shatterTime * sh.mutateRate) + sh.mutateSeed;
+      const headChar = isMatrixMode ? MATRIX_CHARS[tick % MATRIX_LEN] : sh.originCh;
+
+      if (sh.x >= -cellW && sh.x <= width + cellW && sh.y >= -cellH && sh.y <= height + cellH) {
+        const headColor = isMatrixMode ? '#f2f2f2' : sh.color;
+        if (headColor !== lastColor) {
+          ctx.fillStyle = headColor;
+          lastColor = headColor;
+        }
+        ctx.globalAlpha = Math.min(1, alpha * (isMatrixMode ? 0.95 : 1));
+        ctx.fillText(headChar, sh.x, sh.y);
+      }
+
+      if (isMatrixMode && sh.trailLen > 0 && fallBlend > 0.15) {
+        const trailFade = smoothstep(0.15, 0.75, fallBlend);
+        for (let t = 1; t <= sh.trailLen; t++) {
+          const ty = sh.y - t * cellH;
+          if (ty < -cellH || ty > height + cellH) continue;
+          const tailRatio = 1 - t / (sh.trailLen + 1);
+          const ta = alpha * trailFade * Math.pow(tailRatio, 1.35) * 0.62;
+          if (ta < 0.025) break;
+
+          const tailColor = t <= 2 ? '#c4c4c4' : '#828282';
+          if (tailColor !== lastColor) {
+            ctx.fillStyle = tailColor;
+            lastColor = tailColor;
+          }
+          ctx.globalAlpha = ta;
+          ctx.fillText(MATRIX_CHARS[(tick + t * 7) % MATRIX_LEN], sh.x, ty);
+        }
+      }
     }
 
     ctx.globalAlpha = 1;
 
-    if (aliveCount === 0 || shatterTime >= SHATTER_DURATION) {
+    if (!completed && (aliveCount === 0 || shatterTime >= SHATTER_MAX_DURATION)) {
+      completed = true;
       running = false;
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, width, height);
-      if (onShatterDone) onShatterDone();
+      ctx.clearRect(0, 0, width, height);
+
+      if (!profileStarted) {
+        profileStarted = true;
+        if (onReveal) onReveal();
+      }
+      if (onComplete) onComplete();
     }
   }
 
@@ -355,13 +417,13 @@ export function startBlackholeAnimation(canvas) {
     lastTimestamp = now;
     elapsed += dt;
 
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, width, height);
-
     if (state === 'shattering') {
       renderShatter(dt);
     } else {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, width, height);
+
       let scale = 1;
       let globalFade = 1;
       let spinRate = 1.15;
@@ -386,15 +448,23 @@ export function startBlackholeAnimation(canvas) {
 
   buildGrid();
   window.addEventListener('resize', buildGrid);
-  window.addEventListener('orientationchange', () => setTimeout(buildGrid, 100));
+  window.addEventListener('orientationchange', handleOrientation);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (running && state !== 'shattering') buildGrid();
+    });
+  }
   rafId = requestAnimationFrame(render);
 
   return {
-    triggerCollapse(callback) {
+    triggerCollapse(revealCallback, completeCallback) {
       if (state === 'shattering') return;
       state = 'shattering';
       shatterTime = 0;
-      onShatterDone = callback;
+      onReveal = revealCallback || null;
+      onComplete = completeCallback || null;
+      profileStarted = false;
+      completed = false;
       if (lastFramePoints.length < 30) {
         renderBlackhole(0.75, 0.75, false);
       }
@@ -404,6 +474,8 @@ export function startBlackholeAnimation(canvas) {
       running = false;
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('resize', buildGrid);
+      window.removeEventListener('orientationchange', handleOrientation);
+      clearTimeout(orientationTimer);
     }
   };
 }

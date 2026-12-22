@@ -1,4 +1,4 @@
-// Nền chính: Hố đen ASCII monochrome tối ưu 120fps cho mọi thiết bị
+// Main background: flicker-free, battery-friendly ASCII black hole
 export function startMintBackground(canvas) {
   const ctx = canvas.getContext('2d');
 
@@ -8,80 +8,97 @@ export function startMintBackground(canvas) {
   const PALETTE = new Array(256);
   for (let i = 0; i < 256; i++) {
     const t = i / 255;
-    const v = Math.round(70 + 185 * Math.pow(t, 0.9));
-    const a = (0.04 + t * 0.38).toFixed(3);
+    const v = Math.round(96 + 159 * Math.pow(t, 0.9));
+    const a = (0.09 + t * 0.56).toFixed(3);
     PALETTE[i] = `rgba(${v},${v},${v},${a})`;
   }
 
+  // Cap background ASCII ray-march at ~30fps: visually smooth, 50-75% less CPU/heat
+  const FRAME_INTERVAL_MS = 32;
+
   let w = 0;
   let h = 0;
-  let cellW = 9;
-  let cellH = 15;
+  let lastW = 0;
+  let lastH = 0;
+  let lastDpr = 0;
+  let cachedSafeTop = 0;
+  let cellW = 8.5;
+  let cellH = 14.5;
+  let fontSpec = '13px "Google Sans Code", "Consolas", monospace';
   let gridPoints = [];
   let rafId = null;
+  let resizeRafId = null;
   let running = true;
-
-  const mouse = { tx: 0, ty: 0, px: 0, py: 0 };
-
-  window.addEventListener('mousemove', e => {
-    if (w > 0 && h > 0) {
-      mouse.tx = ((e.clientX / w) - 0.5) * -20;
-      mouse.ty = ((e.clientY / h) - 0.5) * -12;
-    }
-  });
-
-  function buildGrid() {
-    // Giới hạn tối đa DPR = 1.75 để giữ độ nét nhưng tiết kiệm 50% GPU/pin trên điện thoại
-    const rawDpr = window.devicePixelRatio || 1;
-    const dpr = Math.min(rawDpr, 1.75);
-
-    w = window.innerWidth;
-    h = window.innerHeight;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const isMobile = w <= 760;
-    cellW = isMobile ? 5.5 : 9;
-    cellH = isMobile ? 9.5 : 15;
-
-    ctx.font = isMobile
-      ? '9px "JetBrains Mono", "Consolas", monospace'
-      : '13px "JetBrains Mono", "Consolas", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const cx = isMobile ? w * 0.5 : w * 0.67;
-    const cy = isMobile ? Math.max(115, h * 0.2) : h * 0.45;
-    const radiusPx = isMobile ? Math.min(w, h) * 0.28 : Math.min(w, h) * 0.31;
-
-    const cols = Math.floor(w / cellW);
-    const rows = Math.floor(h / cellH);
-
-    gridPoints = [];
-    for (let r = 0; r < rows; r++) {
-      const py = r * cellH + cellH * 0.5;
-      const ny = (py - cy) / radiusPx;
-      if (Math.abs(ny) > 1.25) continue;
-
-      for (let c = 0; c < cols; c++) {
-        const px = c * cellW + cellW * 0.5;
-        const nx = (px - cx) / radiusPx;
-        const sr = Math.sqrt(nx * nx + ny * ny);
-        if (sr > 1.22) continue;
-
-        gridPoints.push({ px, py, nx, ny, sr });
-      }
-    }
-  }
-
-  buildGrid();
-  window.addEventListener('resize', buildGrid);
-  window.addEventListener('orientationchange', () => setTimeout(buildGrid, 100));
+  let orientationTimer = null;
 
   let lastT = performance.now();
+  let lastDrawT = 0;
   let elapsed = 0;
   let diskSpin = 0;
+  let currentFade = 0;
+
+  const stackedQuery = window.matchMedia('(max-width: 860px), (max-aspect-ratio: 105/100) and (min-height: 501px)');
+  const shortLandscapeQuery = window.matchMedia('(max-height: 500px) and (orientation: landscape)');
+
+  function measureSafeTop() {
+    const probe = document.createElement('div');
+    probe.style.cssText =
+      'position:fixed;top:0;left:0;height:env(safe-area-inset-top,0px);width:0;visibility:hidden;pointer-events:none;';
+    document.body.appendChild(probe);
+    cachedSafeTop = probe.offsetHeight || 0;
+    probe.remove();
+  }
+
+  function getDockReserve() {
+    const raw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock-reserve'));
+    if (Number.isFinite(raw) && raw > 0) return raw;
+    const dock = document.querySelector('.spotify-bar');
+    const dockHeight = dock && dock.offsetHeight > 0 ? dock.offsetHeight : (w <= 760 ? 150 : 80);
+    return dockHeight + (w <= 760 ? 18 : 24);
+  }
+
+  function computeLayout() {
+    const dockReserve = getDockReserve();
+    const safeTop = cachedSafeTop;
+    const safeH = Math.max(220, h - dockReserve - safeTop);
+    const safeCenterY = safeTop + safeH * 0.5;
+    const isShortLandscape = shortLandscapeQuery.matches;
+    const isStacked = !isShortLandscape && stackedQuery.matches;
+
+    let cx;
+    let cy;
+    let radiusPx;
+
+    if (isStacked) {
+      cx = w * 0.5;
+      cy = safeCenterY;
+      radiusPx = Math.min(w * 0.44, safeH * 0.36, 225);
+    } else {
+      const containerW = Math.min(w, isShortLandscape ? 1280 : 1480);
+      const containerLeft = (w - containerW) * 0.5;
+      const padX = isShortLandscape ? 28 : Math.min(128, Math.max(48, w * 0.08));
+      const innerLeft = containerLeft + padX;
+      const innerRight = containerLeft + containerW - padX;
+      const innerW = Math.max(360, innerRight - innerLeft);
+
+      radiusPx = Math.min(
+        safeH * (isShortLandscape ? 0.42 : 0.37),
+        innerW * (isShortLandscape ? 0.21 : 0.225),
+        295
+      );
+
+      const visualHalfW = radiusPx * 0.96;
+      cx = innerRight - visualHalfW;
+      cy = safeCenterY;
+
+      const leftEdgeGuard = innerLeft + Math.min(430, innerW * 0.46) + visualHalfW;
+      if (cx < leftEdgeGuard) {
+        cx = Math.min(innerRight - visualHalfW * 0.85, (innerLeft + innerRight) * 0.68);
+      }
+    }
+
+    return { cx, cy, radiusPx, isStacked, isShortLandscape };
+  }
 
   const ROLL = 0.35;
   const PITCH = 0.16;
@@ -99,29 +116,18 @@ export function startMintBackground(canvas) {
   const camY = CAM_DIST * sinP;
   const camZ = -CAM_DIST * cosP;
 
-  function loop(now) {
-    if (!running) return;
+  function drawFrame() {
+    if (w <= 0 || h <= 0) return;
 
-    // Tạm ngừng tính toán khi ẩn tab / khóa màn hình để tiết kiệm pin
-    if (document.hidden) {
-      rafId = requestAnimationFrame(loop);
-      lastT = now;
-      return;
-    }
-
-    const dt = Math.min(0.05, (now - lastT) * 0.001);
-    lastT = now;
-    elapsed += dt;
-    diskSpin += dt * 0.72;
-
-    const pSmooth = 1 - Math.exp(-4.5 * dt);
-    mouse.px += (mouse.tx - mouse.px) * pSmooth;
-    mouse.py += (mouse.ty - mouse.py) * pSmooth;
-
-    const fadeIn = Math.min(1, elapsed / 1.8);
-    const smoothFade = fadeIn * fadeIn * (3 - 2 * fadeIn);
-
+    ctx.font = fontSpec;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.clearRect(0, 0, w, h);
+
+    const fade = currentFade;
+    if (fade <= 0.005) return;
+
+    let lastColor = '';
 
     for (let i = 0; i < gridPoints.length; i++) {
       const pt = gridPoints[i];
@@ -155,7 +161,7 @@ export function startMintBackground(canvas) {
       let lum = 0;
       let captured = false;
 
-      for (let step = 0; step < 48; step++) {
+      for (let step = 0; step < 46; step++) {
         const r2 = px * px + py * py + pz * pz;
         const r = Math.sqrt(r2);
 
@@ -223,7 +229,7 @@ export function startMintBackground(canvas) {
 
       if (lum <= 0.04) continue;
 
-      const finalLum = Math.min(1, lum) * smoothFade;
+      const finalLum = Math.min(1, lum) * fade;
       if (finalLum <= 0.03) continue;
 
       const charIdx = Math.min(CHAR_LEN - 1, (finalLum * (CHAR_LEN - 1)) | 0);
@@ -231,8 +237,111 @@ export function startMintBackground(canvas) {
       if (ch === ' ') continue;
 
       const colorIdx = Math.min(255, Math.max(0, (finalLum * 255) | 0));
-      ctx.fillStyle = PALETTE[colorIdx];
-      ctx.fillText(ch, pt.px + mouse.px, pt.py + mouse.py);
+      const color = PALETTE[colorIdx];
+      if (color !== lastColor) {
+        ctx.fillStyle = color;
+        lastColor = color;
+      }
+      ctx.fillText(ch, pt.px, pt.py);
+    }
+  }
+
+  function buildGrid(remeasureSafe = false) {
+    const rawDpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(rawDpr, 1.75);
+    const nextW = window.innerWidth;
+    const nextH = window.innerHeight;
+
+    if (remeasureSafe || cachedSafeTop === 0) {
+      measureSafeTop();
+    }
+
+    if (nextW !== lastW || nextH !== lastH || dpr !== lastDpr) {
+      w = nextW;
+      h = nextH;
+      lastW = nextW;
+      lastH = nextH;
+      lastDpr = dpr;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    const { cx, cy, radiusPx, isStacked, isShortLandscape } = computeLayout();
+    const compact = isStacked || isShortLandscape || w <= 760;
+
+    cellW = compact ? 5.5 : 8.5;
+    cellH = compact ? 9.5 : 14.5;
+    fontSpec = compact
+      ? '9px "Google Sans Code", "Consolas", monospace'
+      : '13px "Google Sans Code", "Consolas", monospace';
+
+    const cols = Math.floor(w / cellW);
+    const rows = Math.floor(h / cellH);
+
+    gridPoints = [];
+    for (let r = 0; r < rows; r++) {
+      const py = r * cellH + cellH * 0.5;
+      const ny = (py - cy) / radiusPx;
+      if (Math.abs(ny) > 1.25) continue;
+
+      for (let c = 0; c < cols; c++) {
+        const px = c * cellW + cellW * 0.5;
+        const nx = (px - cx) / radiusPx;
+        const sr = Math.sqrt(nx * nx + ny * ny);
+        if (sr > 1.22) continue;
+
+        gridPoints.push({ px, py, nx, ny, sr });
+      }
+    }
+
+    drawFrame();
+  }
+
+  function handleResize() {
+    if (resizeRafId !== null) return;
+    resizeRafId = requestAnimationFrame(() => {
+      resizeRafId = null;
+      if (running) buildGrid(true);
+    });
+  }
+
+  function handleOrientation() {
+    clearTimeout(orientationTimer);
+    orientationTimer = setTimeout(() => {
+      if (running) buildGrid(true);
+    }, 120);
+  }
+
+  buildGrid(true);
+  window.addEventListener('resize', handleResize);
+  window.addEventListener('orientationchange', handleOrientation);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      if (running) buildGrid(false);
+    });
+  }
+
+  function loop(now) {
+    if (!running) return;
+
+    if (document.hidden) {
+      rafId = requestAnimationFrame(loop);
+      lastT = now;
+      return;
+    }
+
+    if (now - lastDrawT >= FRAME_INTERVAL_MS) {
+      const dt = Math.min(0.08, (now - lastT) * 0.001);
+      lastT = now;
+      lastDrawT = now;
+      elapsed += dt;
+      diskSpin += dt * 0.72;
+
+      const fadeIn = Math.min(1, elapsed / 1.4);
+      currentFade = fadeIn * fadeIn * (3 - 2 * fadeIn);
+
+      drawFrame();
     }
 
     rafId = requestAnimationFrame(loop);
@@ -240,9 +349,15 @@ export function startMintBackground(canvas) {
 
   rafId = requestAnimationFrame(loop);
 
-  return () => {
-    running = false;
-    if (rafId) cancelAnimationFrame(rafId);
-    window.removeEventListener('resize', buildGrid);
+  return {
+    refresh: () => buildGrid(false),
+    destroy() {
+      running = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (resizeRafId) cancelAnimationFrame(resizeRafId);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleOrientation);
+      clearTimeout(orientationTimer);
+    }
   };
 }
