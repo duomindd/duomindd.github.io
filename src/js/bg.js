@@ -1,5 +1,6 @@
 // Main background: 3 switchable ASCII scenes (Black Hole, Mint [薄荷], Capsule Message Jar)
-// Starts on a random scene different from the previous visit; click the shape to morph.
+// Starts on a random scene different from the previous visit; click to shatter & cascade
+// top-to-bottom where each row comes alive only as its particles arrive.
 export function startMintBackground(canvas) {
   const ctx = canvas.getContext('2d');
 
@@ -45,9 +46,10 @@ export function startMintBackground(canvas) {
   }
 
   const IDLE_FRAME_INTERVAL_MS = 32;
-  const MORPH_DURATION = 1.9;
-  const SCATTER_END = 0.64;
-  const GATHER_START = 0.78;
+  const LIVE_SAMPLE_INTERVAL_MS = 32;
+  const MORPH_BASE_DUR = 0.86;
+  const MORPH_ROW_SPAN_DUR = 0.60;
+  const MORPH_MAX_DURATION = 1.56;
 
   const ROLL = 0.35;
   const PITCH = 0.16;
@@ -132,6 +134,8 @@ export function startMintBackground(canvas) {
   let mode = 'idle';
   let morphTime = 0;
   let morphParticles = [];
+  let liveTargetPoints = [];
+  let lastLiveSampleT = 0;
   let lastRenderedPoints = [];
 
   let rafId = null;
@@ -150,17 +154,24 @@ export function startMintBackground(canvas) {
   const stackedQuery = window.matchMedia('(max-width: 860px), (max-aspect-ratio: 105/100) and (min-height: 501px)');
   const shortLandscapeQuery = window.matchMedia('(max-height: 500px) and (orientation: landscape)');
 
-  function easeInOutCubic(t) {
-    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  }
-
-  function easeOutCubic(t) {
-    return 1 - Math.pow(1 - t, 3);
+  function easeBurstToSettle(t) {
+    return 1 - Math.pow(1 - t, 1.55);
   }
 
   function smoothstep(edge0, edge1, x) {
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
     return t * t * (3 - 2 * t);
+  }
+
+  function quadBezier(p0, p1, p2, t) {
+    const inv = 1 - t;
+    return inv * inv * p0 + 2 * inv * t * p1 + t * t * p2;
+  }
+
+  function advanceSceneClock(sceneName, dt) {
+    if (sceneName === 'blackhole') diskSpin += dt * 0.72;
+    else if (sceneName === 'mint') mintTime += dt;
+    else if (sceneName === 'capsule') capsuleTime += dt;
   }
 
   function measureSafeTop() {
@@ -690,6 +701,8 @@ export function startMintBackground(canvas) {
     return out;
   }
 
+  // Strictly locked arrival: each row stays hidden until its flying particles arrive,
+  // then immediately comes alive & animates from top to bottom.
   function startSceneMorph() {
     if (mode === 'morphing' || !running) return;
 
@@ -697,11 +710,15 @@ export function startMintBackground(canvas) {
     nextSceneIdx = (sceneIdx + 1) % SCENES.length;
     saveLastScene(nextSceneIdx);
     const toRaw = sampleScene(SCENES[nextSceneIdx]);
+    liveTargetPoints = toRaw;
+    lastLiveSampleT = 0;
 
     const fromPts = shuffleCopy(fromRaw);
     const toPts = shuffleCopy(toRaw);
 
-    const maxScatter = Math.min(Math.max(w, h) * 0.44, curRadiusPx * 2.2);
+    const maxScatter = Math.min(Math.max(w, h) * 0.48, curRadiusPx * 2.4);
+    const topEdge = curCy - curRadiusPx;
+    const spanY = Math.max(1, curRadiusPx * 2);
     const count = Math.max(fromPts.length, toPts.length);
     morphParticles = new Array(count);
 
@@ -709,37 +726,47 @@ export function startMintBackground(canvas) {
       const fp = fromPts[i] || null;
       const tp = toPts[i] || null;
 
-      const ox = fp ? fp.px : curCx + (Math.random() - 0.5) * curRadiusPx * 2.2;
-      const oy = fp ? fp.py : curCy + (Math.random() - 0.5) * curRadiusPx * 2.2;
+      const ox = fp ? fp.px : curCx + (Math.random() - 0.5) * curRadiusPx * 1.4;
+      const oy = fp ? fp.py : curCy + (Math.random() - 0.5) * curRadiusPx * 1.4;
 
       const dx = ox - curCx;
       const dy = oy - curCy;
       const dist = Math.hypot(dx, dy) || 1;
       const baseAng = dist < 16 ? Math.random() * Math.PI * 2 : Math.atan2(dy, dx);
-      const ang = baseAng + (Math.random() - 0.5) * 1.1;
-      const reach = maxScatter * (0.28 + Math.random() * 0.96);
 
-      const mx = curCx + Math.cos(ang) * reach;
-      const my = curCy + Math.sin(ang) * reach;
+      const isCoreFill = Math.random() < 0.16;
+      const ang = isCoreFill
+        ? Math.random() * Math.PI * 2
+        : baseAng + (Math.random() - 0.5) * 1.2;
+      const reach = isCoreFill
+        ? maxScatter * Math.sqrt(Math.random()) * 0.42
+        : maxScatter * (0.30 + Math.pow(Math.random(), 0.72) * 1.08);
 
-      const arcSign = Math.random() < 0.5 ? 1 : -1;
-      const arcAmp = (20 + Math.random() * 75) * arcSign;
+      const cpx = curCx + Math.cos(ang) * reach;
+      const cpy = curCy + Math.sin(ang) * reach;
+
+      const tx = tp ? tp.px : cpx + Math.cos(ang) * 70;
+      const ty = tp ? tp.py : cpy + Math.sin(ang) * 70;
+
+      const yNorm = Math.max(0, Math.min(1, (ty - topEdge) / spanY));
+      const duration = tp
+        ? MORPH_BASE_DUR + yNorm * MORPH_ROW_SPAN_DUR + Math.random() * 0.04
+        : 0.70 + Math.random() * 0.24;
 
       morphParticles[i] = {
-        sx: ox,
-        sy: oy,
-        mx,
-        my,
-        tx: tp ? tp.px : mx + Math.cos(ang) * 70,
-        ty: tp ? tp.py : my + Math.sin(ang) * 70,
+        ox,
+        oy,
+        cpx,
+        cpy,
+        tx,
+        ty,
+        duration,
         hasTarget: Boolean(tp),
         startCh: fp ? fp.ch : MORPH_GLYPHS[(Math.random() * MORPH_LEN) | 0],
         endCh: tp ? tp.ch : '.',
         startColorIdx: fp ? fp.colorIdx : 120,
         endColorIdx: tp ? tp.colorIdx : 40,
         startAlpha: fp ? 1 : 0,
-        arcAmp,
-        delay: Math.random() * 0.16,
         seed: (Math.random() * MORPH_LEN) | 0
       };
     }
@@ -749,59 +776,69 @@ export function startMintBackground(canvas) {
     lastDrawT = 0;
   }
 
-  function drawMorphFrame() {
+  function drawMorphFrame(now) {
     ctx.font = fontSpec;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.clearRect(0, 0, w, h);
 
-    let lastColor = '';
-    const fade = currentFade;
+    if (lastLiveSampleT === 0 || now - lastLiveSampleT >= LIVE_SAMPLE_INTERVAL_MS) {
+      lastLiveSampleT = now;
+      liveTargetPoints = sampleScene(SCENES[nextSceneIdx]);
+    }
 
+    const fade = currentFade;
+    const topEdge = curCy - curRadiusPx;
+    const spanY = Math.max(1, curRadiusPx * 2);
+    let lastColor = '';
+
+    // Pass 1: Live destination row stays COMPLETELY hidden (alpha 0) until its particles arrive (0.86 -> 1.0)
+    for (let i = 0; i < liveTargetPoints.length; i++) {
+      const pt = liveTargetPoints[i];
+      const yNorm = Math.max(0, Math.min(1, (pt.py - topEdge) / spanY));
+      const rowArriveTime = MORPH_BASE_DUR + yNorm * MORPH_ROW_SPAN_DUR;
+      const cellProgress = morphTime / rowArriveTime;
+      if (cellProgress < 0.86) continue;
+
+      const liveAlpha = smoothstep(0.86, 1.0, cellProgress) * fade;
+      if (liveAlpha <= 0.025) continue;
+
+      const color = PALETTE[pt.colorIdx];
+      if (color !== lastColor) {
+        ctx.fillStyle = color;
+        lastColor = color;
+      }
+      ctx.globalAlpha = liveAlpha;
+      ctx.fillText(pt.ch, pt.px, pt.py);
+    }
+
+    // Pass 2: Flying Bezier particles land & melt seamlessly right at 0.84 -> 1.0
     for (let i = 0; i < morphParticles.length; i++) {
       const p = morphParticles[i];
-      const localT = Math.max(0, morphTime - p.delay);
+      const rawT = Math.max(0, Math.min(1, morphTime / p.duration));
+      if (rawT >= 1) continue;
 
-      let x;
-      let y;
+      const u = easeBurstToSettle(rawT);
+      const x = quadBezier(p.ox, p.cpx, p.tx, u);
+      const y = quadBezier(p.oy, p.cpy, p.ty, u);
+
       let alpha;
       let ch;
       let colorIdx;
 
-      if (localT <= SCATTER_END) {
-        const t = easeOutCubic(Math.min(1, localT / SCATTER_END));
-        x = p.sx + (p.mx - p.sx) * t;
-        y = p.sy + (p.my - p.sy) * t;
-        alpha = p.startAlpha === 0 ? t * 0.72 : 1;
-        ch = t > 0.28
-          ? MORPH_GLYPHS[(p.seed + ((morphTime * 16) | 0)) % MORPH_LEN]
-          : p.startCh;
-        colorIdx = p.startColorIdx;
-      } else if (localT < GATHER_START) {
-        const t = (localT - SCATTER_END) / (GATHER_START - SCATTER_END);
-        x = p.mx + Math.sin(morphTime * 5 + p.seed) * 6 * t;
-        y = p.my + Math.cos(morphTime * 4 + p.seed) * 6 * t;
-        alpha = p.hasTarget ? (p.startAlpha === 0 ? 0.72 : 0.92) : (1 - t) * 0.75;
-        ch = MORPH_GLYPHS[(p.seed + ((morphTime * 18) | 0)) % MORPH_LEN];
-        colorIdx = Math.round(p.startColorIdx * 0.6 + p.endColorIdx * 0.4);
-      } else {
-        const rawT = Math.min(1, (localT - GATHER_START) / (MORPH_DURATION - GATHER_START - 0.14));
-        const t = easeInOutCubic(rawT);
-
-        const vx = p.tx - p.mx;
-        const vy = p.ty - p.my;
-        const len = Math.hypot(vx, vy) || 1;
-        const nx = -vy / len;
-        const ny = vx / len;
-        const arc = Math.sin(t * Math.PI) * p.arcAmp;
-
-        x = p.mx + vx * t + nx * arc;
-        y = p.my + vy * t + ny * arc;
-        alpha = p.hasTarget ? (0.78 + 0.22 * t) : (1 - t) * 0.45;
-        ch = rawT > 0.74
+      if (p.hasTarget) {
+        const meltOut = 1 - smoothstep(0.84, 1.0, rawT);
+        alpha = (p.startAlpha === 0 ? smoothstep(0.0, 0.28, rawT) * 0.92 : 1) * meltOut;
+        ch = rawT > 0.72
           ? p.endCh
-          : MORPH_GLYPHS[(p.seed + ((morphTime * 14) | 0)) % MORPH_LEN];
-        colorIdx = Math.round(p.startColorIdx * (1 - t) + p.endColorIdx * t);
+          : (rawT < 0.15
+            ? p.startCh
+            : MORPH_GLYPHS[(p.seed + ((morphTime * 16) | 0)) % MORPH_LEN]);
+        colorIdx = Math.round(p.startColorIdx * (1 - rawT) + p.endColorIdx * rawT);
+      } else {
+        alpha = Math.pow(1 - rawT, 1.45) * 0.72;
+        ch = rawT < 0.25 ? p.startCh : '.';
+        colorIdx = p.startColorIdx;
       }
 
       if (x < -cellW || x > w + cellW || y < -cellH || y > h + cellH) continue;
@@ -819,10 +856,12 @@ export function startMintBackground(canvas) {
 
     ctx.globalAlpha = 1;
 
-    if (morphTime >= MORPH_DURATION) {
+    if (morphTime >= MORPH_MAX_DURATION) {
       sceneIdx = nextSceneIdx;
+      lastRenderedPoints = liveTargetPoints;
       mode = 'idle';
       morphParticles = [];
+      liveTargetPoints = [];
       lastDrawT = 0;
       drawIdleFrame();
     }
@@ -863,6 +902,7 @@ export function startMintBackground(canvas) {
       sceneIdx = nextSceneIdx;
       mode = 'idle';
       morphParticles = [];
+      liveTargetPoints = [];
     }
 
     const rawDpr = window.devicePixelRatio || 1;
@@ -965,12 +1005,10 @@ export function startMintBackground(canvas) {
 
       if (isMorphing) {
         morphTime += dt;
-        drawMorphFrame();
+        advanceSceneClock(SCENES[nextSceneIdx], dt);
+        drawMorphFrame(now);
       } else {
-        const active = SCENES[sceneIdx];
-        if (active === 'blackhole') diskSpin += dt * 0.72;
-        else if (active === 'mint') mintTime += dt;
-        else if (active === 'capsule') capsuleTime += dt;
+        advanceSceneClock(SCENES[sceneIdx], dt);
         drawIdleFrame();
       }
     }

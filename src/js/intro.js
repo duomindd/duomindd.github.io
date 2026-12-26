@@ -1,4 +1,4 @@
-// Splash intro: ASCII black hole -> shatter outward -> assemble into exact live GUI shapes
+// Splash intro: ASCII black hole -> seamless scatter -> top-to-bottom GUI assembly
 export function startIntroSequence(canvas) {
   const ctx = canvas.getContext('2d', { alpha: true });
 
@@ -30,13 +30,11 @@ export function startIntroSequence(canvas) {
   const camY = CAM_DIST * sinP;
   const camZ = -CAM_DIST * cosP;
 
-  // Moderate initial formation + shatter -> GUI assembly -> seamless cross-fade
+  // Moderate opening formation + continuous shatter-to-GUI cascade (no pause)
   const FORM_DURATION = 1.9;
-  const SCATTER_END = 0.54;
-  const GATHER_END = 1.56;
-  const BG_FADE_START = 1.38;
-  const BG_FADE_END = 2.02;
-  const TOTAL_TRANSITION = 2.32;
+  const BG_FADE_START = 1.06;
+  const BG_FADE_END = 1.72;
+  const TOTAL_TRANSITION = 1.98;
 
   let width = 0;
   let height = 0;
@@ -65,13 +63,19 @@ export function startIntroSequence(canvas) {
     return 1 - Math.pow(1 - t, 3);
   }
 
-  function easeInOutCubic(t) {
-    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  // Punchy burst launch at t=0, smooth gentle landing at t=1 (zero pause)
+  function easeBurstToSettle(t) {
+    return 1 - Math.pow(1 - t, 1.55);
   }
 
   function smoothstep(edge0, edge1, x) {
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
     return t * t * (3 - 2 * t);
+  }
+
+  function quadBezier(p0, p1, p2, t) {
+    const inv = 1 - t;
+    return inv * inv * p0 + 2 * inv * t * p1 + t * t * p2;
   }
 
   function shuffleCopy(arr) {
@@ -157,43 +161,44 @@ export function startIntroSequence(canvas) {
       const dist = Math.hypot(dx, dy) || 1;
       const baseAngle = dist < 18 ? Math.random() * Math.PI * 2 : Math.atan2(dy, dx);
 
-      // ~14% of particles fill the center area so the shatter leaves no hollow donut void
-      const isCoreFill = Math.random() < 0.14;
+      // Control point drives outward burst (with core fill so center never turns hollow)
+      const isCoreFill = Math.random() < 0.16;
       const scatterAngle = isCoreFill
         ? Math.random() * Math.PI * 2
-        : baseAngle + (Math.random() - 0.5) * 1.35;
+        : baseAngle + (Math.random() - 0.5) * 1.25;
       const reach = isCoreFill
-        ? maxReach * Math.sqrt(Math.random()) * 0.34
-        : maxReach * (0.14 + Math.pow(Math.random(), 0.68) * 1.0);
+        ? maxReach * Math.sqrt(Math.random()) * 0.45
+        : maxReach * (0.28 + Math.pow(Math.random(), 0.72) * 1.18);
 
-      const sx = cx + Math.cos(scatterAngle) * reach;
-      const sy = cy + Math.sin(scatterAngle) * reach;
+      const cpx = cx + Math.cos(scatterAngle) * reach;
+      const cpy = cy + Math.sin(scatterAngle) * reach;
 
-      const tx = tp ? tp.x : sx + Math.cos(scatterAngle) * 85;
-      const ty = tp ? tp.y : sy + Math.sin(scatterAngle) * 85;
+      const tx = tp ? tp.x : cpx + Math.cos(scatterAngle) * 70;
+      const ty = tp ? tp.y : cpy + Math.sin(scatterAngle) * 70;
 
-      const arcSign = Math.random() < 0.5 ? 1 : -1;
-      const arcAmp = (18 + Math.random() * 90) * arcSign;
-      const stageDelay = tp && Number.isFinite(tp.delay) ? tp.delay : Math.random() * 0.2;
+      // Top-to-bottom continuous arrival based on target vertical position (yNorm)
+      const yNorm = height > 0 ? Math.max(0, Math.min(1, ty / height)) : 0.5;
+      const duration = tp
+        ? 0.90 + yNorm * 0.56 + Math.random() * 0.08
+        : 0.72 + Math.random() * 0.28;
 
       particles[i] = {
         ox,
         oy,
-        sx,
-        sy,
+        cpx,
+        cpy,
         tx,
         ty,
+        duration,
         hasTarget: Boolean(tp),
         targetCh: tp && tp.ch ? tp.ch : ASSEMBLE_GLYPHS[(Math.random() * ASSEMBLE_LEN) | 0],
         targetBright: Boolean(tp && tp.bright),
         originCh: fp ? fp.ch : ASSEMBLE_GLYPHS[(Math.random() * ASSEMBLE_LEN) | 0],
         originColor: fp ? fp.color : '#c8c8c8',
-        baseAlpha: fp ? Math.max(0.32, fp.alpha) : 0.72,
+        baseAlpha: fp ? Math.max(0.32, fp.alpha) : 0.74,
         isBonus: !fp,
-        delay: stageDelay + Math.random() * 0.08,
-        arcAmp,
         seed: (Math.random() * ASSEMBLE_LEN) | 0,
-        mutateRate: 10 + Math.random() * 12
+        mutateRate: 11 + Math.random() * 12
       };
     }
   }
@@ -350,61 +355,42 @@ export function startIntroSequence(canvas) {
       if (onReveal) onReveal();
     }
 
-    const overlayFade = transTime > BG_FADE_START + 0.12
-      ? 1 - smoothstep(BG_FADE_START + 0.12, TOTAL_TRANSITION, transTime)
+    const overlayFade = transTime > BG_FADE_START + 0.14
+      ? 1 - smoothstep(BG_FADE_START + 0.14, TOTAL_TRANSITION, transTime)
       : 1;
 
-    ctx.font = transTime < SCATTER_END ? fontSpec : guiFontSpec;
+    ctx.font = transTime < 0.28 ? fontSpec : guiFontSpec;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     let lastColor = '';
 
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
+      const rawT = Math.max(0, Math.min(1, transTime / p.duration));
+      const u = easeBurstToSettle(rawT);
 
-      let x;
-      let y;
+      // Single continuous Bezier curve: shatter immediately -> curve straight into GUI top-to-bottom
+      const x = quadBezier(p.ox, p.cpx, p.tx, u);
+      const y = quadBezier(p.oy, p.cpy, p.ty, u);
+
       let alpha;
       let ch;
       let color;
 
-      if (transTime < SCATTER_END) {
-        const t = easeOutCubic(Math.min(1, transTime / SCATTER_END));
-        x = p.ox + (p.sx - p.ox) * t;
-        y = p.oy + (p.sy - p.oy) * t;
-        alpha = p.isBonus ? t * 0.72 : p.baseAlpha;
-        ch = t > 0.34
-          ? ASSEMBLE_GLYPHS[(p.seed + ((transTime * p.mutateRate) | 0)) % ASSEMBLE_LEN]
-          : p.originCh;
-        color = p.originColor;
+      if (p.hasTarget) {
+        alpha = (p.isBonus ? smoothstep(0.0, 0.28, rawT) * 0.92 : p.baseAlpha * (0.86 + 0.14 * rawT)) * overlayFade;
+        ch = rawT > 0.72
+          ? p.targetCh
+          : (rawT < 0.16
+            ? p.originCh
+            : ASSEMBLE_GLYPHS[(p.seed + ((transTime * p.mutateRate) | 0)) % ASSEMBLE_LEN]);
+        color = rawT > 0.62
+          ? (p.targetBright ? '#ffffff' : '#d0d0d0')
+          : (rawT < 0.2 ? p.originColor : '#b6b6b6');
       } else {
-        const gatherSpan = Math.max(0.45, GATHER_END - SCATTER_END - p.delay * 0.55);
-        const rawT = Math.max(0, Math.min(1, (transTime - SCATTER_END - p.delay * 0.45) / gatherSpan));
-        const t = easeInOutCubic(rawT);
-
-        const vx = p.tx - p.sx;
-        const vy = p.ty - p.sy;
-        const len = Math.hypot(vx, vy) || 1;
-        const nx = -vy / len;
-        const ny = vx / len;
-        const arc = Math.sin(t * Math.PI) * p.arcAmp;
-
-        x = p.sx + vx * t + nx * arc;
-        y = p.sy + vy * t + ny * arc;
-
-        if (p.hasTarget) {
-          alpha = (p.isBonus ? 0.45 + 0.55 * t : p.baseAlpha * (0.8 + 0.2 * t)) * overlayFade;
-          ch = rawT > 0.72
-            ? p.targetCh
-            : ASSEMBLE_GLYPHS[(p.seed + ((transTime * p.mutateRate) | 0)) % ASSEMBLE_LEN];
-          color = rawT > 0.65
-            ? (p.targetBright ? '#ffffff' : '#cfcfcf')
-            : '#b4b4b4';
-        } else {
-          alpha = p.baseAlpha * Math.pow(1 - t, 1.45) * 0.55 * overlayFade;
-          ch = '.';
-          color = '#888888';
-        }
+        alpha = p.baseAlpha * Math.pow(1 - rawT, 1.4) * 0.65 * overlayFade;
+        ch = rawT < 0.25 ? p.originCh : '.';
+        color = '#8a8a8a';
       }
 
       if (x < -16 || x > width + 16 || y < -16 || y > height + 16) continue;
