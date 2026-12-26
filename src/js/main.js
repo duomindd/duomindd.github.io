@@ -1,4 +1,4 @@
-import { startBlackholeAnimation } from './blackhole.js';
+import { startIntroSequence } from './intro.js';
 import { startMintBackground } from './bg.js';
 
 const splashScreen = document.getElementById('splash-screen');
@@ -8,7 +8,7 @@ const bgCanvas = document.getElementById('bg-canvas');
 const audio = document.getElementById('bg-audio');
 const songArtistEl = document.getElementById('song-artist');
 
-const blackholeCtrl = startBlackholeAnimation(blackholeCanvas);
+const introCtrl = startIntroSequence(blackholeCanvas);
 let bgCtrl = null;
 let lyrics = [];
 let entered = false;
@@ -23,12 +23,127 @@ let musicArtist = 'Now playing';
 let audioCtx = null;
 let gainNode = null;
 
-// Safely encodes Vietnamese diacritics, spaces, commas, #, ?, & per path segment
 function encodeAssetPath(path) {
   return String(path)
     .split('/')
     .map(seg => (seg === '' || seg === '.' || seg === '..' ? seg : encodeURIComponent(seg)))
     .join('/');
+}
+
+function injectCursorStyle(cssCursorValue) {
+  const existing = document.getElementById('custom-cursor-style');
+  if (existing) existing.remove();
+  const styleEl = document.createElement('style');
+  styleEl.id = 'custom-cursor-style';
+  styleEl.textContent = `
+    html, body { cursor: ${cssCursorValue}, auto !important; }
+    #splash-screen, a, button, .scrubber, .ctrl-btn, .vol-edge-btn, .sp-icon-btn {
+      cursor: ${cssCursorValue}, pointer !important;
+    }
+  `;
+  document.head.appendChild(styleEl);
+}
+
+async function applyResizedCursor(curUrl, targetSize = 32) {
+  if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return;
+
+  try {
+    const res = await fetch(curUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = await res.arrayBuffer();
+    const view = new DataView(buf);
+
+    if (view.byteLength < 22 || view.getUint16(0, true) !== 0) {
+      injectCursorStyle(`url("${curUrl}")`);
+      return;
+    }
+
+    const count = view.getUint16(4, true);
+    if (count < 1) {
+      injectCursorStyle(`url("${curUrl}")`);
+      return;
+    }
+
+    let bestIdx = 0;
+    let bestW = 0;
+    for (let i = 0; i < count; i++) {
+      const off = 6 + i * 16;
+      if (off + 16 > view.byteLength) break;
+      const w = view.getUint8(off) || 256;
+      if (w >= bestW) {
+        bestW = w;
+        bestIdx = i;
+      }
+    }
+
+    const entryOff = 6 + bestIdx * 16;
+    const origW = view.getUint8(entryOff) || 256;
+    const origH = view.getUint8(entryOff + 1) || 256;
+    const hotspotX = view.getUint16(entryOff + 4, true);
+    const hotspotY = view.getUint16(entryOff + 6, true);
+    const dataSize = view.getUint32(entryOff + 8, true);
+    const dataOffset = view.getUint32(entryOff + 12, true);
+    if (dataOffset + dataSize > buf.byteLength) {
+      injectCursorStyle(`url("${curUrl}")`);
+      return;
+    }
+
+    const bytes = new Uint8Array(buf);
+    const isPng =
+      dataOffset + 4 <= bytes.length &&
+      bytes[dataOffset] === 0x89 &&
+      bytes[dataOffset + 1] === 0x50 &&
+      bytes[dataOffset + 2] === 0x4e &&
+      bytes[dataOffset + 3] === 0x47;
+
+    let blob;
+    if (isPng) {
+      blob = new Blob([buf.slice(dataOffset, dataOffset + dataSize)], { type: 'image/png' });
+    } else {
+      const icoBytes = new Uint8Array(buf.slice(0));
+      icoBytes[2] = 1;
+      icoBytes[3] = 0;
+      const icoView = new DataView(icoBytes.buffer);
+      icoView.setUint16(entryOff + 4, 1, true);
+      icoView.setUint16(entryOff + 6, 32, true);
+      blob = new Blob([icoBytes], { type: 'image/x-icon' });
+    }
+
+    const blobUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.src = blobUrl;
+    await img.decode();
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetSize;
+    canvas.height = targetSize;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, targetSize, targetSize);
+    URL.revokeObjectURL(blobUrl);
+
+    const pixels = ctx.getImageData(0, 0, targetSize, targetSize).data;
+    let hasVisiblePixel = false;
+    for (let i = 3; i < pixels.length; i += 4) {
+      if (pixels[i] > 10) {
+        hasVisiblePixel = true;
+        break;
+      }
+    }
+    if (!hasVisiblePixel) {
+      injectCursorStyle(`url("${curUrl}")`);
+      return;
+    }
+
+    const hx = Math.min(targetSize - 1, Math.max(0, Math.round((hotspotX / origW) * targetSize)));
+    const hy = Math.min(targetSize - 1, Math.max(0, Math.round((hotspotY / origH) * targetSize)));
+    const pngUrl = canvas.toDataURL('image/png');
+    injectCursorStyle(`url("${pngUrl}") ${hx} ${hy}`);
+  } catch (err) {
+    console.warn('Resizing pointer.cur failed; falling back to native .cur:', err);
+    injectCursorStyle(`url("${curUrl}")`);
+  }
 }
 
 function initAudioOutput() {
@@ -228,8 +343,17 @@ function initIphoneButtonSprings(elements) {
   for (const el of elements) attachIphoneSpring(el);
 }
 
-// iOS-safe copy text to clipboard (prevents keyboard flash & zoom)
+// Toast helper (used for copy email)
 let toastTimer = null;
+function showToast(label, duration = 1600) {
+  const toast = document.getElementById('copy-toast');
+  if (!toast) return;
+  toast.textContent = label;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
+}
+
 async function copyText(text, toastLabel = 'Copied email') {
   let copied = false;
 
@@ -259,17 +383,30 @@ async function copyText(text, toastLabel = 'Copied email') {
     }
   }
 
-  const toast = document.getElementById('copy-toast');
-  if (!toast) return copied;
-  toast.textContent = copied ? toastLabel : 'Copy failed';
-  toast.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('show'), 1600);
+  showToast(copied ? toastLabel : 'Copy failed', 1600);
   return copied;
 }
 
+// Click the ASCII background to silently morph into the next scene
+profileScreen.addEventListener('click', e => {
+  if (!bgCtrl) return;
+  if (
+    e.target.closest(
+      'a, button, .spotify-bar, .social-links, .scrubber, .clock-block, .profile-name, .profile-bio, .copy-toast'
+    )
+  ) {
+    return;
+  }
+  const sel = window.getSelection();
+  if (sel && sel.toString().trim().length > 0) return;
+
+  if (bgCtrl.hitTest(e.clientX, e.clientY)) {
+    bgCtrl.nextScene();
+  }
+});
+
 // =========================
-// PER-DIGIT ROLLING CLOCK (synced exactly to minute boundary :00)
+// PER-DIGIT ROLLING CLOCK (synced to exact minute boundary :00)
 // =========================
 const clockDateEl = document.getElementById('clock-date');
 const clockTimeEl = document.getElementById('clock-time');
@@ -488,7 +625,6 @@ lyricsToggleBtn.addEventListener('click', () => {
   }
 });
 
-// Only re-measure controls/lyrics once after the main dock property finishes (no bg flicker!)
 spotifyBar.addEventListener('transitionend', e => {
   if (e.target === spLyricsWrap && e.propertyName === 'grid-template-rows') {
     if (!spotifyBar.classList.contains('lyrics-off') && spLyricsWrap.offsetHeight > 24) {
@@ -642,66 +778,7 @@ function parseLRC(text) {
   return result.sort((a, b) => a.time - b.time);
 }
 
-// Enter profile — calls audio.play() synchronously inside user gesture for iOS Safari
-function enterProfile() {
-  if (entered) return;
-  entered = true;
-
-  splashScreen.classList.add('collapsing');
-  initAudioOutput();
-  applyAudioOutput();
-
-  if (audio.src) {
-    playAudio();
-  } else {
-    initDataPromise.then(() => {
-      if (audio.src) playAudio();
-    });
-  }
-
-  blackholeCtrl.triggerCollapse(
-    () => {
-      splashScreen.classList.add('releasing');
-      profileScreen.classList.add('blur-enter');
-      profileScreen.classList.remove('hidden');
-      profileScreen.setAttribute('aria-hidden', 'false');
-      splashScreen.setAttribute('aria-hidden', 'true');
-
-      requestAnimationFrame(() => {
-        profileScreen.classList.add('reveal');
-        if (!bgCtrl) {
-          bgCtrl = startMintBackground(bgCanvas);
-        } else {
-          bgCtrl.refresh();
-        }
-        if (spLyricsWrap.offsetHeight > 24) {
-          cachedLyricRowH = spLyricsWrap.offsetHeight;
-        }
-        progressCtrl.remeasure();
-        volumeCtrl.remeasure();
-        autoFitDock();
-        fitLyricText();
-      });
-
-      syncLyricsAt(audio.currentTime || 0);
-    },
-    () => {
-      splashScreen.classList.add('fade-out');
-      splashScreen.style.display = 'none';
-      blackholeCtrl.destroy();
-    }
-  );
-}
-
-splashScreen.addEventListener('click', enterProfile);
-splashScreen.addEventListener('keydown', e => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    enterProfile();
-  }
-});
-
-// Music player controls
+// Music player elements
 const musicCard = document.querySelector('.music-card');
 const curTimeEl = document.getElementById('current-time');
 const durTimeEl = document.getElementById('duration-time');
@@ -720,6 +797,193 @@ const muteBtn = document.getElementById('mute-btn');
 
 initIphoneButtonSprings([prevBtn, playPauseBtn, nextBtn, lyricsToggleBtn, muteBtn]);
 
+// =========================
+// GUI TARGET SAMPLING FOR INTRO ASSEMBLY
+// =========================
+function sampleTextPoints(el, text, stepX, stepY, maxPts, delay, bright = true) {
+  if (!el || !text) return [];
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 4 || rect.height < 4) return [];
+
+  const cs = getComputedStyle(el);
+  const w = Math.max(1, Math.ceil(rect.width));
+  const h = Math.max(1, Math.ceil(rect.height));
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const ctx = off.getContext('2d');
+  if (!ctx) return [];
+
+  ctx.fillStyle = '#fff';
+  ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  ctx.textBaseline = 'middle';
+  const align = cs.textAlign === 'center' ? 'center' : 'left';
+  ctx.textAlign = align;
+  ctx.fillText(text, align === 'center' ? w * 0.5 : 0, h * 0.5);
+
+  const img = ctx.getImageData(0, 0, w, h).data;
+  const pts = [];
+  for (let py = 0; py < h; py += stepY) {
+    for (let px = 0; px < w; px += stepX) {
+      if (img[(py * w + px) * 4 + 3] > 90) {
+        pts.push({ x: rect.left + px, y: rect.top + py, delay, bright, ch: bright ? '#' : '+' });
+      }
+    }
+  }
+  if (pts.length > maxPts) {
+    const out = [];
+    const stride = pts.length / maxPts;
+    for (let i = 0; i < maxPts; i++) out.push(pts[Math.floor(i * stride)]);
+    return out;
+  }
+  return pts;
+}
+
+function sampleRectOutline(el, step, delay, bright = false, dashed = false) {
+  if (!el) return [];
+  const r = el.getBoundingClientRect();
+  if (r.width < 4 || r.height < 4) return [];
+
+  const pts = [];
+  const pushEdge = (x0, y0, x1, y1, ch) => {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.round(len / step));
+    for (let i = 0; i <= steps; i++) {
+      if (dashed && i % 2 === 1) continue;
+      const t = i / steps;
+      pts.push({ x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, delay, bright, ch });
+    }
+  };
+
+  pushEdge(r.left, r.top, r.right, r.top, dashed ? '-' : '=');
+  pushEdge(r.left, r.bottom, r.right, r.bottom, dashed ? '-' : '=');
+  pushEdge(r.left, r.top, r.left, r.bottom, '|');
+  pushEdge(r.right, r.top, r.right, r.bottom, '|');
+  return pts;
+}
+
+function sampleLinePoints(el, step, delay, ch = '-') {
+  if (!el) return [];
+  const r = el.getBoundingClientRect();
+  if (r.width < 4) return [];
+  const y = r.top + r.height * 0.5;
+  const steps = Math.max(2, Math.round(r.width / step));
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    pts.push({ x: r.left + (r.width * i) / steps, y, delay, bright: true, ch });
+  }
+  return pts;
+}
+
+function collectGuiTargets() {
+  const targets = [];
+  const isMobile = window.innerWidth <= 640;
+
+  targets.push(...sampleTextPoints(clockDateEl, clockDateEl.textContent, 6, 7, 70, 0.0, false));
+  for (const slot of clockTimeEl.querySelectorAll('.clock-digit-slot')) {
+    const digitEl = slot.querySelector('.clock-digit-char');
+    const txt = digitEl ? digitEl.textContent : '';
+    targets.push(...sampleTextPoints(slot, txt, isMobile ? 6 : 9, isMobile ? 7 : 10, 62, 0.04, true));
+  }
+  const colonEl = clockTimeEl.querySelector('.clock-colon');
+  if (colonEl) {
+    const cr = colonEl.getBoundingClientRect();
+    const cx = cr.left + cr.width * 0.5;
+    targets.push(
+      { x: cx, y: cr.top + cr.height * 0.35, delay: 0.04, bright: true, ch: '#' },
+      { x: cx, y: cr.top + cr.height * 0.65, delay: 0.04, bright: true, ch: '#' }
+    );
+  }
+
+  const nameEl = document.getElementById('profile-name');
+  const bioEl = document.getElementById('profile-bio');
+  targets.push(...sampleTextPoints(nameEl, nameEl.textContent, isMobile ? 5 : 7, isMobile ? 6 : 8, 120, 0.10, true));
+  targets.push(...sampleTextPoints(bioEl, bioEl.textContent, isMobile ? 7 : 9, 8, 80, 0.14, false));
+
+  for (const btn of document.querySelectorAll('.social-item')) {
+    targets.push(...sampleRectOutline(btn, 12, 0.18, true, false));
+  }
+
+  targets.push(...sampleRectOutline(spotifyBar, 20, 0.24, false, false));
+  targets.push(...sampleRectOutline(document.querySelector('.music-cover'), 11, 0.26, true, false));
+  targets.push(...sampleLinePoints(scrubber, 14, 0.28, '='));
+  targets.push(...sampleLinePoints(volScrubber, 12, 0.30, '='));
+
+  for (const btn of [prevBtn, playPauseBtn, nextBtn, lyricsToggleBtn, muteBtn]) {
+    targets.push(...sampleRectOutline(btn, 12, 0.28, true, false));
+  }
+
+  if (!spotifyBar.classList.contains('lyrics-off')) {
+    targets.push(...sampleRectOutline(document.querySelector('.sp-lyric-box'), 14, 0.32, false, true));
+  }
+
+  return targets;
+}
+
+// Enter profile — black hole shatters & assembles into exact real GUI
+function enterProfile() {
+  if (entered) return;
+  entered = true;
+
+  splashScreen.classList.add('collapsing');
+  initAudioOutput();
+  applyAudioOutput();
+
+  if (audio.src) {
+    playAudio();
+  } else {
+    initDataPromise.then(() => {
+      if (audio.src) playAudio();
+    });
+  }
+
+  profileScreen.classList.remove('hidden');
+  profileScreen.classList.add('gui-assembling');
+  profileScreen.setAttribute('aria-hidden', 'false');
+  autoFitDock();
+  fitLyricText();
+  void profileScreen.offsetWidth;
+
+  const guiTargets = collectGuiTargets();
+
+  introCtrl.triggerCollapse(
+    guiTargets,
+    () => {
+      splashScreen.classList.add('releasing');
+      splashScreen.setAttribute('aria-hidden', 'true');
+      profileScreen.classList.add('gui-reveal');
+
+      if (!bgCtrl) {
+        bgCtrl = startMintBackground(bgCanvas);
+      } else {
+        bgCtrl.refresh();
+      }
+      if (spLyricsWrap.offsetHeight > 24) {
+        cachedLyricRowH = spLyricsWrap.offsetHeight;
+      }
+      progressCtrl.remeasure();
+      volumeCtrl.remeasure();
+      fitLyricText();
+      syncLyricsAt(audio.currentTime || 0);
+    },
+    () => {
+      profileScreen.classList.remove('gui-assembling', 'gui-reveal');
+      splashScreen.classList.add('fade-out');
+      splashScreen.style.display = 'none';
+      introCtrl.destroy();
+    }
+  );
+}
+
+splashScreen.addEventListener('click', enterProfile);
+splashScreen.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    enterProfile();
+  }
+});
+
+// Smooth GPU scrubbers with spring square dot
 function createGpuScrubber(rootEl, fillEl, thumbEl, onChange, onDragEnd) {
   let width = 0;
   let ratio = 0;
@@ -1209,6 +1473,9 @@ if (document.fonts && document.fonts.ready) {
     if (bgCtrl) bgCtrl.refresh();
   });
 }
+
+// Activate custom cursor (desktop mouse only)
+applyResizedCursor('./src/assets/pointer.cur', 32);
 
 const initDataPromise = initData();
 updateClock();

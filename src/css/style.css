@@ -116,20 +116,45 @@ a {
   pointer-events: none;
 }
 
-#profile-screen.blur-enter {
-  filter: blur(8px);
-  opacity: 0;
-  transform: scale(1.012);
-  transition:
-    filter 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+/* Staggered GUI materialization synced with intro.js ASCII assembly */
+#profile-screen.gui-assembling {
+  opacity: 1;
+  transform: none;
+  transition: none;
 }
 
-#profile-screen.blur-enter.reveal {
-  filter: blur(0);
+#profile-screen.gui-assembling #bg-canvas,
+#profile-screen.gui-assembling .clock-block,
+#profile-screen.gui-assembling .profile-info,
+#profile-screen.gui-assembling .social-links,
+#profile-screen.gui-assembling .spotify-bar {
+  opacity: 0;
+  transition: opacity 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#profile-screen.gui-assembling.gui-reveal .clock-block {
   opacity: 1;
-  transform: scale(1);
+  transition-delay: 0s;
+}
+
+#profile-screen.gui-assembling.gui-reveal .profile-info {
+  opacity: 1;
+  transition-delay: 0.08s;
+}
+
+#profile-screen.gui-assembling.gui-reveal .social-links {
+  opacity: 1;
+  transition-delay: 0.14s;
+}
+
+#profile-screen.gui-assembling.gui-reveal .spotify-bar {
+  opacity: 1;
+  transition-delay: 0.2s;
+}
+
+#profile-screen.gui-assembling.gui-reveal #bg-canvas {
+  opacity: 0.74;
+  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.24s;
 }
 
 #bg-canvas {
@@ -139,7 +164,7 @@ a {
   display: block;
   width: 100%;
   height: 100%;
-  opacity: 0.56;
+  opacity: 0.74;
   pointer-events: none;
 }
 
@@ -186,7 +211,6 @@ a {
 
 /* =========================
    ZYO.LOL-STYLE COMPACT CLOCK GROUP
-   (keeps full date format + smooth per-digit upward roll + luminous glow)
    ========================= */
 .clock-block {
   margin-bottom: 12px;
@@ -203,7 +227,6 @@ a {
   line-height: 1.25;
 }
 
-/* drop-shadow on GPU layer keeps glow smooth and unclipped by digit slots */
 .clock-time {
   display: inline-flex;
   align-items: center;
@@ -234,7 +257,6 @@ a {
   will-change: transform, opacity;
 }
 
-/* Pixel-perfect centered terminal square colon */
 .clock-colon {
   position: relative;
   display: inline-flex;
@@ -391,7 +413,6 @@ a {
     transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Only show hover tooltip on real mouse devices (prevents stuck tooltip on touch) */
 @media (hover: hover) and (pointer: fine) {
   .social-item:hover::after {
     opacity: 1;
@@ -744,8 +765,9 @@ a {
    Matches bg.js media query exactly.
    ========================= */
 @media (max-width: 860px), (max-aspect-ratio: 105/100) and (min-height: 501px) {
-  #bg-canvas {
-    opacity: 0.36;
+  #bg-canvas,
+  #profile-screen.gui-assembling.gui-reveal #bg-canvas {
+    opacity: 0.46;
   }
 
   .profile-layout {
@@ -803,7 +825,6 @@ a {
     gap: 10px;
   }
 
-  /* Tablet dock: fixed width + full-width vertical accordion */
   .spotify-bar,
   .spotify-bar.lyrics-off,
   .spotify-bar.auto-compact,
@@ -970,8 +991,9 @@ a {
     --cover-size: 32px;
   }
 
-  #bg-canvas {
-    opacity: 0.56;
+  #bg-canvas,
+  #profile-screen.gui-assembling.gui-reveal #bg-canvas {
+    opacity: 0.74;
   }
 
   .profile-layout {
